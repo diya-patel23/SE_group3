@@ -56,13 +56,10 @@ const DoctorRoute = ({ children }) => {
 };
 
 // Patient route with connection check
-const PatientRoute = ({ children, skipConnectionCheck }) => {
+const PatientRoute = ({ children }) => {
   const { userProfile, loading } = useAuth();
   if (loading) return <LoadingScreen />;
   if (userProfile?.role !== 'patient') return <Navigate to="/login" />;
-  if (!skipConnectionCheck && !userProfile?.connectedDoctorId && !userProfile?.profile?.connectedDoctorId) {
-    return <Navigate to="/patient/connect-doctor" />;
-  }
   return <PatientLayout>{children}</PatientLayout>;
 };
 
@@ -78,7 +75,7 @@ const AppRoutes = () => {
       <Route path="/login" element={user ? (
         userProfile?.role === 'doctor'
           ? <Navigate to={userProfile?.profileCompleted || userProfile?.profile?.profileCompleted ? '/doctor/dashboard' : '/doctor/create-profile'} />
-          : <Navigate to={userProfile?.connectedDoctorId || userProfile?.profile?.connectedDoctorId ? '/patient/dashboard' : '/patient/connect-doctor'} />
+          : <Navigate to="/patient/dashboard" />
       ) : <Login />} />
       <Route path="/register" element={user ? <Navigate to="/patient/dashboard" /> : <Register />} />
 

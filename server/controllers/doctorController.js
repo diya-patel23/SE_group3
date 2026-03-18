@@ -8,10 +8,15 @@ import { uploadToCloudinary } from '../middleware/upload.js';
 import { sendAppointmentConfirmation, sendAppointmentDeclined } from '../utils/email.js';
 import Razorpay from 'razorpay';
 
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID,
-  key_secret: process.env.RAZORPAY_KEY_SECRET,
-});
+let razorpay = null;
+if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
+  razorpay = new Razorpay({
+    key_id: process.env.RAZORPAY_KEY_ID,
+    key_secret: process.env.RAZORPAY_KEY_SECRET,
+  });
+} else {
+  console.warn('Razorpay keys not configured — payment features will not work');
+}
 
 // GET /api/doctor/profile
 export const getProfile = async (req, res) => {
@@ -34,7 +39,7 @@ export const createProfile = async (req, res) => {
       photoUrl = result.secure_url;
     }
 
-    const profile = await DoctorProfile.create({
+    const profileData = {
       userId: req.user._id,
       name,
       photo: photoUrl,
@@ -45,10 +50,16 @@ export const createProfile = async (req, res) => {
       clinicAddress,
       consultationFee: parseFloat(consultationFee) || 0,
       bio,
-      availableDays: JSON.parse(availableDays || '[]'),
-      languagesSpoken: JSON.parse(languagesSpoken || '[]'),
+      availableDays: Object.keys(req.body).includes('availableDays') ? JSON.parse(availableDays || '[]') : [],
+      languagesSpoken: Object.keys(req.body).includes('languagesSpoken') ? JSON.parse(languagesSpoken || '[]') : [],
       profileCompleted: true,
-    });
+    };
+
+    const profile = await DoctorProfile.findOneAndUpdate(
+      { userId: req.user._id },
+      { $set: profileData },
+      { new: true, upsert: true }
+    );
 
     res.status(201).json({ profile });
   } catch (error) {

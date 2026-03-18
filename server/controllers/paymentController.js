@@ -3,10 +3,15 @@ import crypto from 'crypto';
 import Transaction from '../models/Transaction.js';
 import Appointment from '../models/Appointment.js';
 
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID,
-  key_secret: process.env.RAZORPAY_KEY_SECRET,
-});
+let razorpay = null;
+if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
+  razorpay = new Razorpay({
+    key_id: process.env.RAZORPAY_KEY_ID,
+    key_secret: process.env.RAZORPAY_KEY_SECRET,
+  });
+} else {
+  console.warn('Razorpay keys not configured — payment features will not work');
+}
 
 // POST /api/payment/create-order
 export const createOrder = async (req, res) => {

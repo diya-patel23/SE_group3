@@ -52,7 +52,7 @@ const Login = () => {
     if (user.role === 'doctor') {
       navigate(user.profileCompleted ? '/doctor/dashboard' : '/doctor/create-profile');
     } else {
-      navigate(user.connectedDoctorId || user.profile?.connectedDoctorId ? '/patient/dashboard' : '/patient/connect-doctor');
+      navigate('/patient/dashboard');
     }
   };
 

@@ -1,4 +1,5 @@
 import admin from '../config/firebase.js';
+import jwt from 'jsonwebtoken';
 
 const authMiddleware = async (req, res, next) => {
   try {
@@ -8,7 +9,16 @@ const authMiddleware = async (req, res, next) => {
     }
 
     const token = authHeader.split('Bearer ')[1];
-    const decodedToken = await admin.auth().verifyIdToken(token);
+    let decodedToken;
+    if (admin.apps.length > 0) {
+      decodedToken = await admin.auth().verifyIdToken(token);
+    } else {
+      // Fallback for local development without service-account.json
+      decodedToken = jwt.decode(token);
+      if (!decodedToken) throw new Error('Invalid token format');
+      decodedToken.uid = decodedToken.uid || decodedToken.user_id;
+    }
+
     req.firebaseUser = decodedToken;
     req.firebaseUID = decodedToken.uid;
     

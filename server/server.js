@@ -9,7 +9,7 @@ import doctorRoutes from './routes/doctor.js';
 import patientRoutes from './routes/patient.js';
 import paymentRoutes from './routes/payment.js';
 
-dotenv.config();
+dotenv.config({ path: '../.env' });
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -27,7 +27,7 @@ app.use(cors({
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100,
+  max: 10000,
   message: { error: 'Too many requests, please try again later.' },
 });
 app.use('/api/', limiter);

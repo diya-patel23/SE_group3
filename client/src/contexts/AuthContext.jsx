@@ -39,7 +39,9 @@ export const AuthProvider = ({ children }) => {
           setUserProfile(data.user);
         } catch (error) {
           console.error('Auth sync error:', error);
-          setUser(firebaseUser);
+          setUser(null);
+          setUserProfile(null);
+          localStorage.removeItem('authToken');
         }
       } else {
         setUser(null);

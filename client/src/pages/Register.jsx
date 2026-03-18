@@ -35,7 +35,7 @@ const Register = () => {
     setLoading(true);
     try {
       await register(form.name, form.email, form.password, form.phone, form.dob, form.gender);
-      navigate('/patient/connect-doctor');
+      navigate('/patient/dashboard');
     } catch (err) {
       setErrors({ general: err.response?.data?.error || err.message || 'Registration failed' });
     } finally {
@@ -47,7 +47,7 @@ const Register = () => {
     setLoading(true);
     try {
       await loginWithGoogle();
-      navigate('/patient/connect-doctor');
+      navigate('/patient/dashboard');
     } catch (err) {
       setErrors({ general: err.message });
     } finally {

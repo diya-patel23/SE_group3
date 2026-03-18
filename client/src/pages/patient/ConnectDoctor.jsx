@@ -7,7 +7,7 @@ import { FiSearch, FiLink, FiUser } from 'react-icons/fi';
 
 const ConnectDoctor = () => {
   const { t } = useTranslation();
-  const { refreshProfile, setUserProfile } = useAuth();
+  const { refreshProfile, setUserProfile, logout } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState(searchParams.get('code') ? 'code' : 'search');
@@ -53,7 +53,17 @@ const ConnectDoctor = () => {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] p-4">
       <div className="card w-full max-w-lg p-8">
-        <div className="text-center mb-8">
+        <div className="text-center mb-8 relative">
+          <button 
+            type="button"
+            onClick={() => {
+              logout();
+              navigate('/login');
+            }} 
+            className="absolute top-0 right-0 text-sm text-[var(--color-primary)] hover:underline"
+          >
+            {t('common.logout') || 'Logout'}
+          </button>
           <div className="w-16 h-16 bg-[var(--color-primary-light)] dark:bg-[var(--color-dark-primary-light)] rounded-full flex items-center justify-center mx-auto mb-4">
             <FiUser className="w-8 h-8 text-[var(--color-primary)]" />
           </div>
