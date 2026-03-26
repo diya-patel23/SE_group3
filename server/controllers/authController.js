@@ -68,7 +68,7 @@ export const loginUser = async (req, res) => {
       profile = await DoctorProfile.findOne({ userId: user._id });
       profileCompleted = profile?.profileCompleted || false;
     } else {
-      profile = await PatientProfile.findOne({ userId: user._id });
+      profile = await PatientProfile.findOne({ userId: user._id }).populate('connectedDoctorId', 'name photo specialization consultationFee userId');
       profileCompleted = !!profile;
     }
 
@@ -135,7 +135,7 @@ export const googleAuth = async (req, res) => {
       profile = await DoctorProfile.findOne({ userId: user._id });
       profileCompleted = profile?.profileCompleted || false;
     } else {
-      profile = await PatientProfile.findOne({ userId: user._id });
+      profile = await PatientProfile.findOne({ userId: user._id }).populate('connectedDoctorId', 'name photo specialization consultationFee userId');
       profileCompleted = !!profile;
     }
 

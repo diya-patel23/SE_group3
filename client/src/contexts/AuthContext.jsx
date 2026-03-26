@@ -112,10 +112,14 @@ export const AuthProvider = ({ children }) => {
       const role = userProfile?.role;
       if (role === 'doctor') {
         const { data } = await api.get('/doctor/profile');
-        setUserProfile((prev) => ({ ...prev, ...data.profile }));
+        setUserProfile((prev) => ({ ...prev, profile: data.profile }));
       } else if (role === 'patient') {
         const { data } = await api.get('/patient/profile');
-        setUserProfile((prev) => ({ ...prev, ...data.profile }));
+        setUserProfile((prev) => ({ 
+          ...prev, 
+          profile: data.profile,
+          connectedDoctorId: data.profile?.connectedDoctorId?._id || data.profile?.connectedDoctorId || prev.connectedDoctorId
+        }));
       }
     } catch (error) {
       console.error('Profile refresh error:', error);

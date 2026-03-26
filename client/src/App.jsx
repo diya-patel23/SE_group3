@@ -92,6 +92,7 @@ const AppRoutes = () => {
       <Route path="/doctor/profile" element={<DoctorRoute><DoctorProfile /></DoctorRoute>} />
       <Route path="/doctor/appointments/history" element={<DoctorRoute><DoctorAppointmentHistory /></DoctorRoute>} />
       <Route path="/doctor/patient/:patientId/records" element={<DoctorRoute><DoctorPatientRecords /></DoctorRoute>} />
+      <Route path="/doctor/walkin/:walkinName/records" element={<DoctorRoute><DoctorPatientRecords /></DoctorRoute>} />
 
       {/* Patient routes */}
       <Route path="/patient/connect-doctor" element={

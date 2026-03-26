@@ -3,14 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import socket, { connectSocket, getChatRoomId } from '../../services/socket';
-import { FiMessageCircle, FiSend, FiPaperclip, FiImage, FiLock, FiCheck, FiCheckCircle } from 'react-icons/fi';
+import { FiMessageCircle, FiSend, FiPaperclip, FiImage, FiLock, FiCheck, FiCheckCircle, FiClock } from 'react-icons/fi';
 
 const Chat = () => {
   const { t } = useTranslation();
   const { userProfile } = useAuth();
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
-  const [hasConfirmedApt, setHasConfirmedApt] = useState(false);
+  const [chatEligible, setChatEligible] = useState(false);
+  const [chatExpiry, setChatExpiry] = useState(null);
+  const [eligibilityReason, setEligibilityReason] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [onlineStatus, setOnlineStatus] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -21,16 +23,16 @@ const Chat = () => {
   const doctor = userProfile?.profile?.connectedDoctorId || userProfile?.connectedDoctorId;
   const doctorProfile = doctor && typeof doctor === 'object' ? doctor : null;
   const doctorUserId = doctorProfile?.userId || null;
-  const currentUserId = userProfile?.uid || userProfile?._id;
+  const currentUserId = userProfile?._id;
 
   const roomId = doctorUserId && currentUserId ? getChatRoomId(currentUserId, doctorUserId) : null;
 
   useEffect(() => {
-    checkAppointments();
+    checkEligibility();
   }, []);
 
   useEffect(() => {
-    if (!hasConfirmedApt || !currentUserId || !doctorUserId) return;
+    if (!chatEligible || !currentUserId || !doctorUserId) return;
 
     connectSocket(currentUserId);
     loadChatHistory();
@@ -60,16 +62,18 @@ const Chat = () => {
       socket.off('online_status');
       socket.off('messages_read');
     };
-  }, [hasConfirmedApt, currentUserId, doctorUserId]);
+  }, [chatEligible, currentUserId, doctorUserId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const checkAppointments = async () => {
+  const checkEligibility = async () => {
     try {
-      const { data } = await api.get('/patient/appointments?status=confirmed');
-      setHasConfirmedApt((data.appointments || []).length > 0);
+      const { data } = await api.get('/chat/eligibility');
+      setChatEligible(data.eligible);
+      setChatExpiry(data.expiresAt ? new Date(data.expiresAt) : null);
+      setEligibilityReason(data.reason || '');
     } catch (err) { console.error(err); }
     setLoading(false);
   };
@@ -79,7 +83,6 @@ const Chat = () => {
     try {
       const { data } = await api.get(`/chat/${doctorUserId}`);
       setMessages(data.chat?.messages || []);
-      // Mark as read
       socket.emit('mark_read', {
         participantIds: [currentUserId, doctorUserId],
         readerId: currentUserId,
@@ -151,12 +154,14 @@ const Chat = () => {
     );
   }
 
-  if (!hasConfirmedApt) {
+  if (!chatEligible) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] card p-12 text-center">
         <FiLock className="w-16 h-16 text-[var(--color-text-secondary)] mb-4 opacity-30" />
         <h2 className="text-xl font-bold text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] mb-2">{t('patient.chatLocked')}</h2>
-        <p className="text-sm text-[var(--color-text-secondary)] max-w-sm">{t('patient.chatLockedMessage')}</p>
+        <p className="text-sm text-[var(--color-text-secondary)] max-w-sm">
+          {eligibilityReason || t('patient.chatLockedMessage')}
+        </p>
       </div>
     );
   }
@@ -183,6 +188,12 @@ const Chat = () => {
               </p>
             </div>
           </div>
+          {chatExpiry && (
+            <div className="mt-3 flex items-center gap-1.5 text-[10px] text-[var(--color-text-secondary)] bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] px-3 py-2 rounded-lg">
+              <FiClock className="w-3 h-3" />
+              Chat expires: {chatExpiry.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+            </div>
+          )}
         </div>
       </div>
 

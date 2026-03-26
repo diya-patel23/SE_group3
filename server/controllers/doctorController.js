@@ -193,6 +193,9 @@ export const updateAppointmentStatus = async (req, res) => {
     const patientUser = await (await import('../models/User.js')).default.findById(patientProfile.userId);
 
     appointment.status = status;
+    if (status === 'confirmed') {
+      appointment.confirmedAt = new Date();
+    }
     await appointment.save();
 
     if (status === 'declined') {
@@ -268,10 +271,14 @@ export const getAppointmentHistory = async (req, res) => {
 export const getRecords = async (req, res) => {
   try {
     const profile = await DoctorProfile.findOne({ userId: req.user._id });
-    const { patientId, search } = req.query;
+    const { patientId, walkinName, search } = req.query;
     
     const query = { doctorId: profile._id };
     if (patientId) query.patientId = patientId;
+    if (walkinName) {
+      query.isRegisteredPatient = false;
+      query.walkinPatientName = { $regex: `^${walkinName}$`, $options: 'i' };
+    }
 
     let records = await Record.find(query)
       .populate('patientId', 'name photo patientId')
@@ -459,8 +466,49 @@ export const searchPatients = async (req, res) => {
       name: { $regex: q, $options: 'i' },
     }).limit(10);
 
-    res.json({ patients });
+    // Also find matching walk-in patient names from records
+    const walkinRecords = await Record.find({
+      doctorId: profile._id,
+      isRegisteredPatient: false,
+      walkinPatientName: { $regex: q, $options: 'i' },
+    }).distinct('walkinPatientName');
+
+    const walkinPatients = walkinRecords.map(name => ({
+      _id: `walkin_${name}`,
+      name,
+      isWalkin: true,
+    }));
+
+    res.json({ patients: [...patients, ...walkinPatients] });
   } catch (error) {
     res.status(500).json({ error: 'Failed to search patients' });
+  }
+};
+
+// GET /api/doctor/suggestions
+export const getSuggestions = async (req, res) => {
+  try {
+    const { field, q } = req.query;
+    if (!q || !field) return res.json({ suggestions: [] });
+
+    const profile = await DoctorProfile.findOne({ userId: req.user._id });
+    let suggestions = [];
+
+    if (field === 'issue') {
+      suggestions = await Record.find({
+        doctorId: profile._id,
+        issueOrProblem: { $regex: q, $options: 'i' },
+      }).distinct('issueOrProblem');
+    } else if (field === 'walkinName') {
+      suggestions = await Record.find({
+        doctorId: profile._id,
+        isRegisteredPatient: false,
+        walkinPatientName: { $regex: q, $options: 'i' },
+      }).distinct('walkinPatientName');
+    }
+
+    res.json({ suggestions: suggestions.slice(0, 10) });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch suggestions' });
   }
 };

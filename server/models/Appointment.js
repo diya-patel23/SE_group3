@@ -50,6 +50,10 @@ const appointmentSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  confirmedAt: {
+    type: Date,
+    default: null,
+  },
 });
 
 appointmentSchema.index({ doctorId: 1, date: 1 });

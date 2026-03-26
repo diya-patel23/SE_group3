@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
@@ -15,6 +15,7 @@ const Dashboard = () => {
   const [patientHistory, setPatientHistory] = useState([]);
   const [historySearch, setHistorySearch] = useState('');
   const [allRecords, setAllRecords] = useState([]);
+
 
   useEffect(() => {
     fetchTodayAppointments();
@@ -72,6 +73,8 @@ const Dashboard = () => {
     } catch (err) { console.error(err); }
   };
 
+
+
   const toggleVisibility = async (recordId, visible) => {
     try {
       await api.put(`/doctor/records/${recordId}/visibility`, { visibleToPatient: !visible });
@@ -87,6 +90,8 @@ const Dashboard = () => {
   const handlePatientClick = (rec) => {
     if (rec.isRegisteredPatient !== false && rec.patientId?._id) {
       navigate(`/doctor/patient/${rec.patientId._id}/records`);
+    } else if (rec.isRegisteredPatient === false && rec.walkinPatientName) {
+      navigate(`/doctor/walkin/${encodeURIComponent(rec.walkinPatientName)}/records`);
     }
   };
 
@@ -254,6 +259,7 @@ const AddRecordModal = ({ onClose, onSave }) => {
   const [selectedPatientName, setSelectedPatientName] = useState('');
   const [isWalkin, setIsWalkin] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [issueSuggestions, setIssueSuggestions] = useState([]);
 
   const searchPatients = async (q) => {
     setSearchQuery(q);
@@ -273,11 +279,20 @@ const AddRecordModal = ({ onClose, onSave }) => {
   };
 
   const selectPatient = (p) => {
-    setForm(prev => ({ ...prev, patientId: p._id, walkinPatientName: '' }));
-    setSelectedPatientName(p.name);
-    setSearchQuery('');
-    setSuggestions([]);
-    setIsWalkin(false);
+    if (p.isWalkin) {
+      // Walk-in patient from suggestions
+      setForm(prev => ({ ...prev, patientId: '', walkinPatientName: p.name, visibleToPatient: false }));
+      setSelectedPatientName(p.name);
+      setSearchQuery('');
+      setSuggestions([]);
+      setIsWalkin(true);
+    } else {
+      setForm(prev => ({ ...prev, patientId: p._id, walkinPatientName: '' }));
+      setSelectedPatientName(p.name);
+      setSearchQuery('');
+      setSuggestions([]);
+      setIsWalkin(false);
+    }
   };
 
   const handleBlur = () => {
@@ -336,7 +351,9 @@ const AddRecordModal = ({ onClose, onSave }) => {
                 {suggestions.map(p => (
                   <button key={p._id} onClick={() => selectPatient(p)}
                     className="w-full text-left px-4 py-2 hover:bg-[var(--color-primary-light)] dark:hover:bg-[var(--color-dark-primary-light)] text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">
-                    {p.name} <span className="text-[var(--color-text-secondary)] text-xs">{p.patientId}</span>
+                    {p.name} {p.isWalkin
+                      ? <span className="text-[var(--color-warning)] text-xs italic">(walk-in)</span>
+                      : <span className="text-[var(--color-text-secondary)] text-xs">{p.patientId}</span>}
                   </button>
                 ))}
               </div>
@@ -347,8 +364,32 @@ const AddRecordModal = ({ onClose, onSave }) => {
           </div>
           <div>
             <label className="block text-sm font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] mb-1">{t('doctor.issueProblem')}</label>
-            <input type="text" value={form.issueOrProblem} onChange={(e) => setForm({...form, issueOrProblem: e.target.value})}
-              className="w-full px-4 py-2.5 rounded-xl border border-[var(--color-border)] dark:border-[var(--color-dark-border)] bg-white dark:bg-[var(--color-dark-bg)] text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] outline-none" />
+            <div className="relative">
+              <input type="text" value={form.issueOrProblem} onChange={async (e) => {
+                const val = e.target.value;
+                setForm({...form, issueOrProblem: val});
+                if (val.length >= 1) {
+                  try {
+                    const { data } = await api.get(`/doctor/suggestions?field=issue&q=${val}`);
+                    setIssueSuggestions(data.suggestions || []);
+                  } catch (err) { setIssueSuggestions([]); }
+                } else {
+                  setIssueSuggestions([]);
+                }
+              }}
+                onBlur={() => setTimeout(() => setIssueSuggestions([]), 200)}
+                className="w-full px-4 py-2.5 rounded-xl border border-[var(--color-border)] dark:border-[var(--color-dark-border)] bg-white dark:bg-[var(--color-dark-bg)] text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] outline-none" />
+              {issueSuggestions.length > 0 && (
+                <div className="absolute z-10 w-full mt-1 card shadow-lg max-h-40 overflow-y-auto">
+                  {issueSuggestions.map((s, i) => (
+                    <button key={i} onClick={() => { setForm(prev => ({...prev, issueOrProblem: s})); setIssueSuggestions([]); }}
+                      className="w-full text-left px-4 py-2 hover:bg-[var(--color-primary-light)] dark:hover:bg-[var(--color-dark-primary-light)] text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
           <div>
             <label className="block text-sm font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] mb-1">{t('doctor.reports')}</label>

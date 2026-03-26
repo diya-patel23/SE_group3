@@ -6,7 +6,7 @@ import { FiArrowLeft, FiFileText, FiPaperclip, FiCalendar, FiEye, FiEyeOff, FiPl
 
 const PatientRecords = () => {
   const { t } = useTranslation();
-  const { patientId } = useParams();
+  const { patientId, walkinName } = useParams();
   const navigate = useNavigate();
   const [records, setRecords] = useState([]);
   const [patientName, setPatientName] = useState('');
@@ -14,14 +14,22 @@ const PatientRecords = () => {
 
   useEffect(() => {
     fetchPatientRecords();
-  }, [patientId]);
+  }, [patientId, walkinName]);
 
   const fetchPatientRecords = async () => {
     try {
-      const { data } = await api.get(`/doctor/records?patientId=${patientId}`);
+      let url = '/doctor/records';
+      if (patientId) {
+        url += `?patientId=${patientId}`;
+      } else if (walkinName) {
+        url += `?walkinName=${decodeURIComponent(walkinName)}`;
+      }
+      const { data } = await api.get(url);
       const recs = data.records || [];
       setRecords(recs);
-      if (recs.length > 0) {
+      if (walkinName) {
+        setPatientName(decodeURIComponent(walkinName));
+      } else if (recs.length > 0) {
         const first = recs[0];
         setPatientName(first.isRegisteredPatient ? (first.patientId?.name || 'Patient') : (first.walkinPatientName || 'Walk-in Patient'));
       }

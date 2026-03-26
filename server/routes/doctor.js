@@ -20,6 +20,7 @@ import {
   getInviteCode,
   getAppointmentHistory,
   searchPatients,
+  getSuggestions,
 } from '../controllers/doctorController.js';
 
 const router = express.Router();
@@ -58,5 +59,8 @@ router.get('/invite-code', getInviteCode);
 
 // Search patients
 router.get('/search-patients', searchPatients);
+
+// Suggestions for auto-complete
+router.get('/suggestions', getSuggestions);
 
 export default router;

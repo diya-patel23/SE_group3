@@ -12,7 +12,7 @@ import { sendAppointmentCancelled } from '../utils/email.js';
 export const getProfile = async (req, res) => {
   try {
     const profile = await PatientProfile.findOne({ userId: req.user._id })
-      .populate('connectedDoctorId', 'name photo specialization consultationFee');
+      .populate('connectedDoctorId', 'name photo specialization consultationFee userId');
     res.json({ profile });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch profile' });
@@ -61,7 +61,7 @@ export const connectDoctor = async (req, res) => {
       { userId: req.user._id },
       { connectedDoctorId: doctor._id },
       { new: true }
-    ).populate('connectedDoctorId', 'name photo specialization consultationFee');
+    ).populate('connectedDoctorId', 'name photo specialization consultationFee userId');
 
     res.json({ profile, doctor });
   } catch (error) {
@@ -115,7 +115,20 @@ export const getSlots = async (req, res) => {
 export const createAppointment = async (req, res) => {
   try {
     const { slotId, consultationType, paymentId, razorpayOrderId } = req.body;
-    const patientProfile = await PatientProfile.findOne({ userId: req.user._id });
+    let patientProfile = await PatientProfile.findOne({ userId: req.user._id });
+
+    // Fallback: Create profile if missing for a patient user
+    if (!patientProfile && req.user.role === 'patient') {
+      patientProfile = await PatientProfile.create({
+        userId: req.user._id,
+        name: req.user.email.split('@')[0],
+      });
+    }
+
+    if (!patientProfile) {
+      return res.status(404).json({ error: 'Patient profile not found. Please complete your registration.' });
+    }
+
     const slot = await TimeSlot.findById(slotId);
 
     if (!slot) return res.status(404).json({ error: 'Slot not found' });
@@ -149,7 +162,15 @@ export const createAppointment = async (req, res) => {
 // GET /api/patient/appointments
 export const getAppointments = async (req, res) => {
   try {
-    const patientProfile = await PatientProfile.findOne({ userId: req.user._id });
+    let patientProfile = await PatientProfile.findOne({ userId: req.user._id });
+    if (!patientProfile && req.user.role === 'patient') {
+      patientProfile = await PatientProfile.create({
+        userId: req.user._id,
+        name: req.user.email.split('@')[0],
+      });
+    }
+    if (!patientProfile) return res.json({ appointments: [] });
+
     const { status } = req.query;
     
     const query = { patientId: patientProfile._id };
@@ -211,7 +232,15 @@ export const cancelAppointment = async (req, res) => {
 // GET /api/patient/appointments/history
 export const getAppointmentHistory = async (req, res) => {
   try {
-    const patientProfile = await PatientProfile.findOne({ userId: req.user._id });
+    let patientProfile = await PatientProfile.findOne({ userId: req.user._id });
+    if (!patientProfile && req.user.role === 'patient') {
+      patientProfile = await PatientProfile.create({
+        userId: req.user._id,
+        name: req.user.email.split('@')[0],
+      });
+    }
+    if (!patientProfile) return res.json({ appointments: [] });
+
     const appointments = await Appointment.find({ patientId: patientProfile._id })
       .populate({
         path: 'doctorId',
@@ -228,7 +257,15 @@ export const getAppointmentHistory = async (req, res) => {
 // GET /api/patient/records
 export const getRecords = async (req, res) => {
   try {
-    const patientProfile = await PatientProfile.findOne({ userId: req.user._id });
+    let patientProfile = await PatientProfile.findOne({ userId: req.user._id });
+    if (!patientProfile && req.user.role === 'patient') {
+      patientProfile = await PatientProfile.create({
+        userId: req.user._id,
+        name: req.user.email.split('@')[0],
+      });
+    }
+    if (!patientProfile) return res.json({ records: [] });
+
     const records = await Record.find({
       patientId: patientProfile._id,
       visibleToPatient: true,
