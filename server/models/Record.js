@@ -9,7 +9,16 @@ const recordSchema = new mongoose.Schema({
   patientId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'PatientProfile',
-    required: true,
+    default: null,
+  },
+  isRegisteredPatient: {
+    type: Boolean,
+    default: true,
+  },
+  walkinPatientName: {
+    type: String,
+    trim: true,
+    default: null,
   },
   recordedAt: {
     type: Date,
@@ -37,5 +46,7 @@ const recordSchema = new mongoose.Schema({
 });
 
 recordSchema.index({ doctorId: 1, patientId: 1 });
+recordSchema.index({ doctorId: 1, walkinPatientName: 1 });
 
 export default mongoose.model('Record', recordSchema);
+

@@ -1,25 +1,50 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
-import { FiPlus, FiPaperclip, FiFileText, FiSearch, FiCalendar, FiEye, FiEyeOff, FiX } from 'react-icons/fi';
+import { FiPlus, FiPaperclip, FiFileText, FiSearch, FiCalendar, FiEye, FiEyeOff, FiX, FiUser } from 'react-icons/fi';
 
 const Dashboard = () => {
   const { t } = useTranslation();
   const { userProfile } = useAuth();
+  const navigate = useNavigate();
   const [todayAppointments, setTodayAppointments] = useState([]);
   const [records, setRecords] = useState([]);
   const [showAddRecord, setShowAddRecord] = useState(false);
-  const [patientSearch, setPatientSearch] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
-  const [selectedPatient, setSelectedPatient] = useState(null);
   const [patientHistory, setPatientHistory] = useState([]);
   const [historySearch, setHistorySearch] = useState('');
+  const [allRecords, setAllRecords] = useState([]);
 
   useEffect(() => {
     fetchTodayAppointments();
     fetchRecords();
   }, []);
+
+  // Debounced search for patient history
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (historySearch.length >= 1) {
+        searchHistory(historySearch);
+      } else {
+        // Reset to default 3 deduplicated cards
+        setPatientHistory(getDeduplicatedRecords(allRecords));
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [historySearch]);
+
+  const getDeduplicatedRecords = (recs) => {
+    // Show only the most recent record per unique patient, max 3
+    const seen = new Map();
+    for (const r of recs) {
+      const key = r.isRegisteredPatient !== false ? r.patientId?._id : `walkin_${r.walkinPatientName}`;
+      if (key && !seen.has(key)) {
+        seen.set(key, r);
+      }
+    }
+    return [...seen.values()].slice(0, 3);
+  };
 
   const fetchTodayAppointments = async () => {
     try {
@@ -32,13 +57,18 @@ const Dashboard = () => {
   const fetchRecords = async () => {
     try {
       const { data } = await api.get('/doctor/records');
-      setRecords(data.records || []);
-      // Default: show latest 3 patients' history
-      const uniquePatients = [...new Map((data.records || []).map(r => [r.patientId?._id, r.patientId])).values()].filter(Boolean).slice(0, 3);
-      if (uniquePatients.length > 0) {
-        setSelectedPatient(uniquePatients[0]);
-        setPatientHistory((data.records || []).filter(r => r.patientId?._id === uniquePatients[0]._id));
-      }
+      const recs = data.records || [];
+      setRecords(recs);
+      setAllRecords(recs);
+      setPatientHistory(getDeduplicatedRecords(recs));
+    } catch (err) { console.error(err); }
+  };
+
+  const searchHistory = async (q) => {
+    try {
+      const { data } = await api.get(`/doctor/records?search=${q}`);
+      // Deduplicate search results too (1 per patient)
+      setPatientHistory(getDeduplicatedRecords(data.records || []));
     } catch (err) { console.error(err); }
   };
 
@@ -49,12 +79,15 @@ const Dashboard = () => {
     } catch (err) { console.error(err); }
   };
 
-  const viewPatientHistory = async (patient) => {
-    setSelectedPatient(patient);
-    try {
-      const { data } = await api.get(`/doctor/records?patientId=${patient._id}`);
-      setPatientHistory(data.records || []);
-    } catch (err) { console.error(err); }
+  const getPatientName = (rec) => {
+    if (rec.isRegisteredPatient !== false) return rec.patientId?.name || 'Unknown';
+    return rec.walkinPatientName || t('doctor.walkinPatient');
+  };
+
+  const handlePatientClick = (rec) => {
+    if (rec.isRegisteredPatient !== false && rec.patientId?._id) {
+      navigate(`/doctor/patient/${rec.patientId._id}/records`);
+    }
   };
 
   const statusBadge = (status) => {
@@ -127,8 +160,10 @@ const Dashboard = () => {
               ) : records.slice(0, 10).map((rec) => (
                 <tr key={rec._id} className="border-b border-[var(--color-border)] dark:border-[var(--color-dark-border)] hover:bg-[var(--color-primary-light)]/50 dark:hover:bg-[var(--color-dark-primary-light)]/50 transition-colors">
                   <td className="py-3 px-4 text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">{new Date(rec.recordedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</td>
-                  <td className="py-3 px-4 font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] cursor-pointer hover:text-[var(--color-primary)]" onClick={() => rec.patientId && viewPatientHistory(rec.patientId)}>
-                    {rec.patientId?.name || 'Unknown'}
+                  <td className="py-3 px-4 font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] cursor-pointer hover:text-[var(--color-primary)]"
+                    onClick={() => handlePatientClick(rec)}>
+                    {getPatientName(rec)}
+                    {rec.isRegisteredPatient === false && <span className="ml-1 text-[10px] text-[var(--color-text-secondary)]">(walk-in)</span>}
                   </td>
                   <td className="py-3 px-4 text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">{rec.issueOrProblem}</td>
                   <td className="py-3 px-4">
@@ -153,36 +188,51 @@ const Dashboard = () => {
 
       {/* PATIENT HISTORY */}
       <section className="card p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-lg font-bold text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">{t('doctor.patientHistory')}</h2>
-            {selectedPatient && (
-              <p className="text-sm text-[var(--color-text-secondary)]">{t('doctor.viewing')}: <span className="text-[var(--color-primary)] font-medium cursor-pointer">{selectedPatient.name}</span></p>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="flex items-center bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] rounded-lg px-3 py-2 border border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
-              <FiSearch className="w-4 h-4 text-[var(--color-text-secondary)] mr-2" />
-              <input type="text" placeholder={t('doctor.searchPatients')} value={historySearch} onChange={(e) => setHistorySearch(e.target.value)}
-                className="bg-transparent text-sm outline-none w-40 text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]" />
-            </div>
+        <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
+          <h2 className="text-lg font-bold text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">{t('doctor.patientHistory')}</h2>
+          <div className="relative w-full md:w-72">
+            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-secondary)]" />
+            <input
+              type="text"
+              placeholder={t('doctor.searchPatients')}
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] rounded-xl border border-[var(--color-border)] dark:border-[var(--color-dark-border)] text-sm outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20 transition-all"
+            />
           </div>
         </div>
         <div className="space-y-4">
           {patientHistory.length === 0 ? (
-            <p className="text-center py-8 text-[var(--color-text-secondary)]">{t('common.noData')}</p>
+            <div className="text-center py-12 bg-gray-50 dark:bg-gray-800/20 rounded-2xl border-2 border-dashed border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
+              <p className="text-[var(--color-text-secondary)] font-medium">
+                {historySearch ? t('doctor.noPatients') : t('common.noData')}
+              </p>
+            </div>
           ) : patientHistory.map((rec) => (
-            <div key={rec._id} className="flex gap-4 p-4 rounded-xl bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] border border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
-              <div className="w-10 h-10 rounded-full bg-[var(--color-primary-light)] dark:bg-[var(--color-dark-primary-light)] flex items-center justify-center flex-shrink-0">
-                <FiFileText className="w-5 h-5 text-[var(--color-primary)]" />
+            <div key={rec._id} className="flex gap-4 p-5 rounded-2xl bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] border border-[var(--color-border)] dark:border-[var(--color-dark-border)] hover:shadow-md transition-shadow cursor-pointer"
+              onClick={() => handlePatientClick(rec)}>
+              <div className="w-12 h-12 rounded-2xl bg-[var(--color-primary-light)] dark:bg-[var(--color-dark-primary-light)] flex items-center justify-center flex-shrink-0">
+                <FiUser className="w-6 h-6 text-[var(--color-primary)]" />
               </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <h4 className="font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">{rec.issueOrProblem}</h4>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--color-primary-light)] dark:bg-[var(--color-dark-primary-light)] text-[var(--color-primary)]">{t('common.consultation')}</span>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-start justify-between mb-1">
+                  <h4 className="font-bold text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] truncate">
+                    {getPatientName(rec)}
+                  </h4>
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[var(--color-primary-light)] dark:bg-[var(--color-dark-primary-light)] text-[var(--color-primary)] uppercase ml-2 flex-shrink-0">
+                    {t('common.consultation')}
+                  </span>
                 </div>
-                <p className="text-sm text-[var(--color-text-secondary)] dark:text-[var(--color-dark-text-secondary)] line-clamp-2">{rec.prescriptionText}</p>
-                <p className="text-xs text-[var(--color-text-secondary)] mt-1">{new Date(rec.recordedAt).toLocaleDateString('en-IN')}</p>
+                <p className="text-sm text-[var(--color-text-secondary)] mb-2">{rec.issueOrProblem}</p>
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-[var(--color-text-secondary)] flex items-center gap-1">
+                    <FiCalendar className="w-3 h-3" />
+                    {new Date(rec.recordedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  </p>
+                  {rec.isRegisteredPatient !== false && rec.patientId?._id && (
+                    <span className="text-[10px] font-bold text-[var(--color-primary)]">{t('doctor.viewFullSummary')}</span>
+                  )}
+                </div>
               </div>
             </div>
           ))}
@@ -197,15 +247,21 @@ const Dashboard = () => {
 
 const AddRecordModal = ({ onClose, onSave }) => {
   const { t } = useTranslation();
-  const [form, setForm] = useState({ patientId: '', issueOrProblem: '', prescriptionText: '', recordedAt: new Date().toISOString().slice(0, 16), visibleToPatient: false });
+  const [form, setForm] = useState({ patientId: '', walkinPatientName: '', issueOrProblem: '', prescriptionText: '', recordedAt: new Date().toISOString().slice(0, 16), visibleToPatient: false });
   const [files, setFiles] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [selectedPatientName, setSelectedPatientName] = useState('');
+  const [isWalkin, setIsWalkin] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const searchPatients = async (q) => {
     setSearchQuery(q);
+    // If typing, reset selection
+    setSelectedPatientName('');
+    setForm(prev => ({ ...prev, patientId: '' }));
+    setIsWalkin(false);
+
     if (q.length >= 1) {
       try {
         const { data } = await api.get(`/doctor/search-patients?q=${q}`);
@@ -216,12 +272,35 @@ const AddRecordModal = ({ onClose, onSave }) => {
     }
   };
 
+  const selectPatient = (p) => {
+    setForm(prev => ({ ...prev, patientId: p._id, walkinPatientName: '' }));
+    setSelectedPatientName(p.name);
+    setSearchQuery('');
+    setSuggestions([]);
+    setIsWalkin(false);
+  };
+
+  const handleBlur = () => {
+    // If user typed a name but didn't select from dropdown → walk-in
+    setTimeout(() => {
+      if (searchQuery && !form.patientId) {
+        setIsWalkin(true);
+        setForm(prev => ({ ...prev, walkinPatientName: searchQuery, visibleToPatient: false }));
+        setSuggestions([]);
+      }
+    }, 200);
+  };
+
   const handleSubmit = async () => {
-    if (!form.patientId || !form.issueOrProblem) return;
+    if ((!form.patientId && !isWalkin) || !form.issueOrProblem) return;
     setLoading(true);
     try {
       const formData = new FormData();
-      formData.append('patientId', form.patientId);
+      if (form.patientId) {
+        formData.append('patientId', form.patientId);
+      } else {
+        formData.append('walkinPatientName', form.walkinPatientName || searchQuery);
+      }
       formData.append('issueOrProblem', form.issueOrProblem);
       formData.append('prescriptionText', form.prescriptionText);
       formData.append('recordedAt', form.recordedAt);
@@ -248,17 +327,22 @@ const AddRecordModal = ({ onClose, onSave }) => {
           </div>
           <div className="relative">
             <label className="block text-sm font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] mb-1">{t('doctor.patientName')}</label>
-            <input type="text" value={searchQuery || selectedPatientName} onChange={(e) => { searchPatients(e.target.value); setSelectedPatientName(''); setForm({...form, patientId: ''}); }}
+            <input type="text" value={searchQuery || selectedPatientName}
+              onChange={(e) => searchPatients(e.target.value)}
+              onBlur={handleBlur}
               className="w-full px-4 py-2.5 rounded-xl border border-[var(--color-border)] dark:border-[var(--color-dark-border)] bg-white dark:bg-[var(--color-dark-bg)] text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] outline-none" />
             {suggestions.length > 0 && (
               <div className="absolute z-10 w-full mt-1 card shadow-lg max-h-40 overflow-y-auto">
                 {suggestions.map(p => (
-                  <button key={p._id} onClick={() => { setForm({...form, patientId: p._id}); setSelectedPatientName(p.name); setSearchQuery(''); setSuggestions([]); }}
+                  <button key={p._id} onClick={() => selectPatient(p)}
                     className="w-full text-left px-4 py-2 hover:bg-[var(--color-primary-light)] dark:hover:bg-[var(--color-dark-primary-light)] text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">
                     {p.name} <span className="text-[var(--color-text-secondary)] text-xs">{p.patientId}</span>
                   </button>
                 ))}
               </div>
+            )}
+            {isWalkin && (
+              <p className="text-xs text-[var(--color-warning)] mt-1 italic">{t('doctor.walkinLabel')}</p>
             )}
           </div>
           <div>
@@ -275,7 +359,13 @@ const AddRecordModal = ({ onClose, onSave }) => {
             <textarea value={form.prescriptionText} onChange={(e) => setForm({...form, prescriptionText: e.target.value})} rows={3}
               className="w-full px-4 py-2.5 rounded-xl border border-[var(--color-border)] dark:border-[var(--color-dark-border)] bg-white dark:bg-[var(--color-dark-bg)] text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] outline-none resize-none" />
           </div>
-          <button onClick={handleSubmit} disabled={loading}
+          {!isWalkin && (
+            <label className="flex items-center gap-2 text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">
+              <input type="checkbox" checked={form.visibleToPatient} onChange={(e) => setForm({...form, visibleToPatient: e.target.checked})} className="rounded" />
+              {t('doctor.visibleToPatient')}
+            </label>
+          )}
+          <button onClick={handleSubmit} disabled={loading || (!form.patientId && !isWalkin)}
             className="w-full py-3 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-white font-semibold transition-all disabled:opacity-50">
             {loading ? t('common.loading') : t('common.save')}
           </button>

@@ -3,7 +3,8 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { FiSearch, FiBell, FiSettings, FiSun, FiMoon, FiGlobe, FiHelpCircle, FiLogOut, FiUser } from 'react-icons/fi';
+import { FiSearch, FiBell, FiSettings, FiSun, FiMoon, FiGlobe, FiHelpCircle, FiLogOut, FiUser, FiCalendar } from 'react-icons/fi';
+import api from '../services/api';
 
 const DoctorLayout = ({ children }) => {
   const { t, i18n } = useTranslation();
@@ -13,18 +14,58 @@ const DoctorLayout = ({ children }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [showSearchResults, setShowSearchResults] = useState(false);
   const notifRef = useRef(null);
   const settingsRef = useRef(null);
+  const searchRef = useRef(null);
 
   // Close dropdowns on outside click
   useEffect(() => {
     const handleClick = (e) => {
       if (notifRef.current && !notifRef.current.contains(e.target)) setShowNotifications(false);
       if (settingsRef.current && !settingsRef.current.contains(e.target)) setShowSettings(false);
+      if (searchRef.current && !searchRef.current.contains(e.target)) setShowSearchResults(false);
     };
     document.addEventListener('mousedown', handleClick);
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
+
+  // Debounced search
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (searchQuery.length >= 1) {
+        performSearch(searchQuery);
+      } else {
+        setSearchResults([]);
+        setShowSearchResults(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const performSearch = async (q) => {
+    try {
+      const { data } = await api.get(`/doctor/records?search=${q}`);
+      setSearchResults((data.records || []).slice(0, 8));
+      setShowSearchResults(true);
+    } catch (err) { console.error(err); }
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      setShowSearchResults(false);
+      setSearchQuery('');
+    }
+  };
+
+  const handleResultClick = (rec) => {
+    if (rec.isRegisteredPatient !== false && rec.patientId?._id) {
+      navigate(`/doctor/patient/${rec.patientId._id}/records`);
+    }
+    setShowSearchResults(false);
+    setSearchQuery('');
+  };
 
   const navLinks = [
     { to: '/doctor/dashboard', label: t('doctor.dashboard') },
@@ -46,7 +87,6 @@ const DoctorLayout = ({ children }) => {
           <div className="flex items-center justify-between h-16">
             {/* Left: Logo */}
             <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/doctor/dashboard')}>
-              {/* TODO: Replace with app logo */}
               <div className="w-8 h-8 bg-[var(--color-primary)] rounded-lg flex items-center justify-center">
                 <span className="text-white font-bold text-sm">⚕</span>
               </div>
@@ -77,15 +117,41 @@ const DoctorLayout = ({ children }) => {
             {/* Right: Search, Notifications, Settings, Profile */}
             <div className="flex items-center gap-3">
               {/* Search Bar */}
-              <div className="hidden lg:flex items-center bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] rounded-lg px-3 py-2 border border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
-                <FiSearch className="text-[var(--color-text-secondary)] dark:text-[var(--color-dark-text-secondary)] w-4 h-4 mr-2" />
-                <input
-                  type="text"
-                  placeholder={t('doctor.searchRecords')}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="bg-transparent text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] placeholder-[var(--color-text-secondary)] dark:placeholder-[var(--color-dark-text-secondary)] outline-none w-48"
-                />
+              <div className="hidden lg:block relative" ref={searchRef}>
+                <div className="flex items-center bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] rounded-lg px-3 py-2 border border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
+                  <FiSearch className="text-[var(--color-text-secondary)] dark:text-[var(--color-dark-text-secondary)] w-4 h-4 mr-2" />
+                  <input
+                    type="text"
+                    placeholder={t('doctor.searchRecords')}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={handleSearchKeyDown}
+                    onFocus={() => searchResults.length > 0 && setShowSearchResults(true)}
+                    className="bg-transparent text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] placeholder-[var(--color-text-secondary)] dark:placeholder-[var(--color-dark-text-secondary)] outline-none w-48"
+                  />
+                </div>
+                {showSearchResults && (
+                  <div className="absolute top-full mt-2 right-0 w-80 card shadow-xl z-50 max-h-96 overflow-y-auto">
+                    {searchResults.length === 0 ? (
+                      <p className="p-4 text-sm text-[var(--color-text-secondary)] text-center">{t('common.noResults')}</p>
+                    ) : (
+                      searchResults.map((rec) => {
+                        const name = rec.isRegisteredPatient !== false ? rec.patientId?.name : rec.walkinPatientName;
+                        return (
+                          <button key={rec._id} onClick={() => handleResultClick(rec)}
+                            className="w-full text-left px-4 py-3 hover:bg-[var(--color-primary-light)] dark:hover:bg-[var(--color-dark-primary-light)] transition-colors border-b border-[var(--color-border)] dark:border-[var(--color-dark-border)] last:border-b-0">
+                            <p className="text-sm font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">{name || 'Unknown'}</p>
+                            <p className="text-xs text-[var(--color-text-secondary)] truncate">{rec.issueOrProblem}</p>
+                            <p className="text-[10px] text-[var(--color-text-secondary)] flex items-center gap-1 mt-1">
+                              <FiCalendar className="w-3 h-3" />
+                              {new Date(rec.recordedAt).toLocaleDateString('en-IN')}
+                            </p>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Notifications */}

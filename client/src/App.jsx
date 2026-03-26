@@ -14,6 +14,7 @@ import DoctorAppointments from './pages/doctor/Appointments';
 import DoctorAnnouncements from './pages/doctor/Announcements';
 import DoctorProfile from './pages/doctor/Profile';
 import DoctorAppointmentHistory from './pages/doctor/AppointmentHistory';
+import DoctorPatientRecords from './pages/doctor/PatientRecords';
 import PatientDashboard from './pages/patient/Dashboard';
 import PatientRecords from './pages/patient/Records';
 import PatientChat from './pages/patient/Chat';
@@ -90,6 +91,7 @@ const AppRoutes = () => {
       <Route path="/doctor/announcements" element={<DoctorRoute><DoctorAnnouncements /></DoctorRoute>} />
       <Route path="/doctor/profile" element={<DoctorRoute><DoctorProfile /></DoctorRoute>} />
       <Route path="/doctor/appointments/history" element={<DoctorRoute><DoctorAppointmentHistory /></DoctorRoute>} />
+      <Route path="/doctor/patient/:patientId/records" element={<DoctorRoute><DoctorPatientRecords /></DoctorRoute>} />
 
       {/* Patient routes */}
       <Route path="/patient/connect-doctor" element={

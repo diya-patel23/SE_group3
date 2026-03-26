@@ -50,7 +50,7 @@
     "todaySchedule": "Today's Schedule",
     "records": "Records",
     "patientHistory": "Patient History",
-    "addNewRecord": "+ Add New Record",
+    "addNewRecord": "Add New Record",
     "time": "Time",
     "patientName": "Patient Name",
     "appointmentType": "Appointment Type",
@@ -69,7 +69,7 @@
     "startTime": "Start Time",
     "endTime": "End Time",
     "fee": "Fee (₹)",
-    "addSlot": "+ Add Slot",
+    "addSlot": "Add Slot",
     "weeklyAvailability": "Weekly Availability",
     "recentRequests": "Recent Requests",
     "viewAll": "View All",
@@ -117,7 +117,13 @@
     "thursday": "Thu",
     "friday": "Fri",
     "saturday": "Sat",
-    "sunday": "Sun"
+    "sunday": "Sun",
+    "backToDashboard": "Back to Dashboard",
+    "recordsFor": "Records — {{name}}",
+    "noPatients": "No patients found",
+    "walkinPatient": "Walk-in Patient",
+    "walkinLabel": "Walk-in patient — not linked to any account",
+    "noResults": "No records found"
   },
   "patient": {
     "dashboard": "Dashboard",
@@ -216,9 +222,19 @@
     "helpSupport": "Help & Support",
     "settings": "Settings",
     "today": "Today",
+    "yesterday": "Yesterday",
     "consultation": "CONSULTATION",
     "pharmacy": "PHARMACY",
     "available": "Available",
-    "booked": "Booked"
+    "booked": "Booked",
+    "noResults": "No results found",
+    "online": "Online",
+    "offline": "Offline",
+    "typing": "typing...",
+    "typeMessage": "Type a message...",
+    "sendFile": "Send File",
+    "sendImage": "Send Image",
+    "noMessages": "No messages yet",
+    "unread": "unread"
   }
 }

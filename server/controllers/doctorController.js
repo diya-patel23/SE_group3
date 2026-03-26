@@ -279,10 +279,13 @@ export const getRecords = async (req, res) => {
 
     if (search) {
       const searchLower = search.toLowerCase();
-      records = records.filter(r =>
-        r.issueOrProblem?.toLowerCase().includes(searchLower) ||
-        r.patientId?.name?.toLowerCase().includes(searchLower)
-      );
+      records = records.filter(r => {
+        const patientName = r.isRegisteredPatient ? r.patientId?.name : r.walkinPatientName;
+        return (
+          patientName?.toLowerCase().includes(searchLower) ||
+          r.issueOrProblem?.toLowerCase().includes(searchLower)
+        );
+      });
     }
 
     res.json({ records });
@@ -295,7 +298,7 @@ export const getRecords = async (req, res) => {
 export const createRecord = async (req, res) => {
   try {
     const profile = await DoctorProfile.findOne({ userId: req.user._id });
-    const { patientId, issueOrProblem, prescriptionText, recordedAt, visibleToPatient } = req.body;
+    const { patientId, walkinPatientName, issueOrProblem, prescriptionText, recordedAt, visibleToPatient } = req.body;
 
     let reportFileUrls = [];
     if (req.files && req.files.length > 0) {
@@ -305,15 +308,26 @@ export const createRecord = async (req, res) => {
       }
     }
 
-    const record = await Record.create({
+    const isRegistered = !!patientId;
+
+    const recordData = {
       doctorId: profile._id,
-      patientId,
       recordedAt: recordedAt ? new Date(recordedAt) : new Date(),
       issueOrProblem,
       reportFiles: reportFileUrls,
       prescriptionText,
-      visibleToPatient: visibleToPatient === 'true' || visibleToPatient === true,
-    });
+      isRegisteredPatient: isRegistered,
+    };
+
+    if (isRegistered) {
+      recordData.patientId = patientId;
+      recordData.visibleToPatient = visibleToPatient === 'true' || visibleToPatient === true;
+    } else {
+      recordData.walkinPatientName = walkinPatientName || 'Walk-in Patient';
+      recordData.visibleToPatient = false;
+    }
+
+    const record = await Record.create(recordData);
 
     const populated = await Record.findById(record._id)
       .populate('patientId', 'name photo patientId');

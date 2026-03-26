@@ -50,7 +50,7 @@
     "todaySchedule": "આજનું શેડ્યૂલ",
     "records": "રેકોર્ડ",
     "patientHistory": "દર્દીનો ઇતિહાસ",
-    "addNewRecord": "+ નવો રેકોર્ડ ઉમેરો",
+    "addNewRecord": "નવો રેકોર્ડ ઉમેરો",
     "time": "સમય",
     "patientName": "દર્દીનું નામ",
     "appointmentType": "એપોઇન્ટમેન્ટ પ્રકાર",
@@ -69,7 +69,7 @@
     "startTime": "શરૂઆતનો સમય",
     "endTime": "સમાપ્તિનો સમય",
     "fee": "ફી (₹)",
-    "addSlot": "+ સ્લોટ ઉમેરો",
+    "addSlot": "સ્લોટ ઉમેરો",
     "weeklyAvailability": "સાપ્તાહિક ઉપલબ્ધતા",
     "recentRequests": "તાજેતરના વિનંતીઓ",
     "viewAll": "બધું જુઓ",
@@ -117,7 +117,13 @@
     "thursday": "ગુરુ",
     "friday": "શુક્ર",
     "saturday": "શનિ",
-    "sunday": "રવિ"
+    "sunday": "રવિ",
+    "backToDashboard": "ડેશબોર્ડ પર પાછા જાઓ",
+    "recordsFor": "રેકોર્ડ — {{name}}",
+    "noPatients": "કોઈ દર્દી મળ્યા નથી",
+    "walkinPatient": "વૉક-ઇન દર્દી",
+    "walkinLabel": "વૉક-ઇન દર્દી — કોઈ ખાતા સાથે જોડાયેલ નથી",
+    "noResults": "કોઈ રેકોર્ડ મળ્યા નથી"
   },
   "patient": {
     "dashboard": "ડેશબોર્ડ",
@@ -216,9 +222,19 @@
     "helpSupport": "મદદ અને સહાય",
     "settings": "સેટિંગ્સ",
     "today": "આજે",
+    "yesterday": "ગઈકાલે",
     "consultation": "પરામર્શ",
     "pharmacy": "ફાર્મસી",
     "available": "ઉપલબ્ધ",
-    "booked": "બુક થયેલ"
+    "booked": "બુક થયેલ",
+    "noResults": "કોઈ પરિણામ મળ્યા નથી",
+    "online": "ઓનલાઇન",
+    "offline": "ઓફલાઇન",
+    "typing": "ટાઈપ કરી રહ્યા છે...",
+    "typeMessage": "સંદેશ લખો...",
+    "sendFile": "ફાઇલ મોકલો",
+    "sendImage": "છબી મોકલો",
+    "noMessages": "હજુ સુધી કોઈ સંદેશ નથી",
+    "unread": "વાંચ્યા વિનાના"
   }
 }

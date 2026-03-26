@@ -1,15 +1,29 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
-import { FiPlus, FiCheck, FiX, FiSearch, FiChevronLeft, FiChevronRight, FiMessageCircle } from 'react-icons/fi';
+import socket, { connectSocket, getChatRoomId } from '../../services/socket';
+import { FiPlus, FiCheck, FiX, FiSearch, FiChevronLeft, FiChevronRight, FiSend, FiPaperclip, FiMessageCircle, FiCheckCircle } from 'react-icons/fi';
 
 const Appointments = () => {
   const { t } = useTranslation();
+  const { userProfile } = useAuth();
   const [slots, setSlots] = useState([]);
   const [requests, setRequests] = useState([]);
   const [weekOffset, setWeekOffset] = useState(0);
   const [slotForm, setSlotForm] = useState({ date: '', startTime: '', endTime: '', fee: '' });
   const [loading, setLoading] = useState(false);
+  // Chat state
+  const [patients, setPatients] = useState([]);
+  const [selectedChatPatient, setSelectedChatPatient] = useState(null);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [newMessage, setNewMessage] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
+  const messagesEndRef = useRef(null);
+  const typingTimeoutRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  const currentUserId = userProfile?.uid || userProfile?._id;
 
   const getWeekDates = () => {
     const today = new Date();
@@ -27,6 +41,45 @@ const Appointments = () => {
 
   useEffect(() => { fetchSlots(); fetchRequests(); }, [weekOffset]);
 
+  useEffect(() => {
+    if (currentUserId) {
+      connectSocket(currentUserId);
+      fetchPatients();
+    }
+  }, [currentUserId]);
+
+  useEffect(() => {
+    if (selectedChatPatient) {
+      loadChat(selectedChatPatient);
+    }
+  }, [selectedChatPatient]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages]);
+
+  // Socket listeners
+  useEffect(() => {
+    socket.on('receive_message', (msg) => {
+      setChatMessages(prev => {
+        if (prev.find(m => m._id === msg._id)) return prev;
+        return [...prev, msg];
+      });
+    });
+    socket.on('typing', () => setIsTyping(true));
+    socket.on('stop_typing', () => setIsTyping(false));
+    socket.on('messages_read', () => {
+      setChatMessages(prev => prev.map(m => ({ ...m, read: true })));
+    });
+
+    return () => {
+      socket.off('receive_message');
+      socket.off('typing');
+      socket.off('stop_typing');
+      socket.off('messages_read');
+    };
+  }, []);
+
   const fetchSlots = async () => {
     try {
       const s = weekDates[0].toISOString().split('T')[0];
@@ -40,6 +93,93 @@ const Appointments = () => {
     try {
       const { data } = await api.get('/doctor/appointments?status=pending');
       setRequests(data.appointments || []);
+    } catch (err) { console.error(err); }
+  };
+
+  const fetchPatients = async () => {
+    try {
+      const { data } = await api.get('/doctor/search-patients?q=');
+      // Also get patients from confirmed appointments
+      const aptData = await api.get('/doctor/appointments?status=confirmed');
+      const aptPatients = (aptData.data.appointments || []).map(a => a.patientId).filter(Boolean);
+      
+      // Merge and deduplicate
+      const allPatients = [...(data.patients || [])];
+      for (const p of aptPatients) {
+        if (!allPatients.find(ap => ap._id === p._id)) {
+          allPatients.push(p);
+        }
+      }
+      setPatients(allPatients);
+    } catch (err) { console.error(err); }
+  };
+
+  const loadChat = async (patient) => {
+    if (!patient.userId) return;
+    const roomId = getChatRoomId(currentUserId, patient.userId);
+    socket.emit('join_room', roomId);
+
+    try {
+      const { data } = await api.get(`/chat/${patient.userId}`);
+      setChatMessages(data.chat?.messages || []);
+      socket.emit('mark_read', {
+        participantIds: [currentUserId, patient.userId],
+        readerId: currentUserId,
+      });
+    } catch (err) { console.error(err); }
+  };
+
+  const sendMessage = () => {
+    if (!newMessage.trim() || !selectedChatPatient?.userId) return;
+    const roomId = getChatRoomId(currentUserId, selectedChatPatient.userId);
+    socket.emit('send_message', {
+      roomId,
+      senderId: currentUserId,
+      senderRole: 'doctor',
+      messageType: 'text',
+      content: newMessage.trim(),
+      participantIds: [currentUserId, selectedChatPatient.userId],
+    });
+    setNewMessage('');
+    socket.emit('stop_typing', { roomId, userId: currentUserId });
+  };
+
+  const handleTyping = (e) => {
+    setNewMessage(e.target.value);
+    if (selectedChatPatient?.userId) {
+      const roomId = getChatRoomId(currentUserId, selectedChatPatient.userId);
+      socket.emit('typing', { roomId, userId: currentUserId });
+      clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = setTimeout(() => {
+        socket.emit('stop_typing', { roomId, userId: currentUserId });
+      }, 1000);
+    }
+  };
+
+  const handleKeyPress = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file || !selectedChatPatient?.userId) return;
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      const { data } = await api.post('/chat/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+      const roomId = getChatRoomId(currentUserId, selectedChatPatient.userId);
+      const isImage = file.type.startsWith('image/');
+      socket.emit('send_message', {
+        roomId,
+        senderId: currentUserId,
+        senderRole: 'doctor',
+        messageType: isImage ? 'image' : 'file',
+        content: '',
+        fileUrl: data.fileUrl,
+        fileName: data.fileName,
+        fileSize: data.fileSize,
+        participantIds: [currentUserId, selectedChatPatient.userId],
+      });
     } catch (err) { console.error(err); }
   };
 
@@ -67,23 +207,98 @@ const Appointments = () => {
   };
 
   const isToday = (date) => new Date().toDateString() === date.toDateString();
+  const formatTime = (ts) => new Date(ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
   const inputCls = "px-3 py-2 rounded-lg border border-[var(--color-border)] dark:border-[var(--color-dark-border)] bg-white dark:bg-[var(--color-dark-bg)] text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] outline-none";
 
   return (
     <div className="flex gap-6">
-      {/* Chat sidebar placeholder */}
-      <aside className="hidden lg:block w-[250px] flex-shrink-0 card p-4">
-        <div className="flex items-center bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] rounded-lg px-3 py-2 border border-[var(--color-border)] dark:border-[var(--color-dark-border)] mb-4">
-          <FiSearch className="w-4 h-4 text-[var(--color-text-secondary)] mr-2" />
-          <input type="text" placeholder={t('doctor.searchPatients')} className="bg-transparent text-sm outline-none w-full text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]" />
+      {/* Chat sidebar */}
+      <aside className="hidden lg:flex w-[300px] flex-shrink-0 card flex-col overflow-hidden" style={{ maxHeight: 'calc(100vh - 120px)' }}>
+        <div className="p-4 border-b border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
+          <h3 className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider">{t('doctor.patientDMs')}</h3>
         </div>
-        <h3 className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider mb-3">{t('doctor.patientDMs')}</h3>
-        {/* TODO: Integrate chat SDK here */}
-        <div className="flex items-center gap-3 p-3 rounded-xl border-2 border-dashed border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
-          <FiMessageCircle className="w-8 h-8 text-[var(--color-text-secondary)]" />
-          <p className="text-xs text-[var(--color-text-secondary)]">Chat integration coming soon</p>
+
+        {/* Patient List */}
+        <div className="flex-shrink-0 max-h-[180px] overflow-y-auto border-b border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
+          {patients.length === 0 ? (
+            <div className="flex items-center gap-3 p-4">
+              <FiMessageCircle className="w-6 h-6 text-[var(--color-text-secondary)] opacity-30" />
+              <p className="text-xs text-[var(--color-text-secondary)]">{t('common.noData')}</p>
+            </div>
+          ) : patients.map(p => (
+            <button key={p._id} onClick={() => setSelectedChatPatient(p)}
+              className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors ${
+                selectedChatPatient?._id === p._id
+                  ? 'bg-[var(--color-primary-light)] dark:bg-[var(--color-dark-primary-light)]'
+                  : 'hover:bg-gray-50 dark:hover:bg-gray-800'
+              }`}>
+              <div className="w-8 h-8 rounded-full bg-[var(--color-primary)] flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
+                {p.name?.charAt(0) || '?'}
+              </div>
+              <p className="text-sm font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] truncate">{p.name}</p>
+            </button>
+          ))}
         </div>
+
+        {/* Chat Area */}
+        {selectedChatPatient ? (
+          <div className="flex-1 flex flex-col min-h-0">
+            <div className="p-3 border-b border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
+              <p className="text-sm font-medium text-[var(--color-primary)]">{selectedChatPatient.name}</p>
+              {isTyping && <p className="text-[10px] text-[var(--color-text-secondary)]">{t('common.typing')}</p>}
+            </div>
+            <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)]">
+              {chatMessages.map((msg, i) => {
+                const isMine = msg.senderId === currentUserId;
+                return (
+                  <div key={msg._id || i} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
+                    <div className={`max-w-[85%] px-3 py-2 rounded-xl text-xs ${
+                      isMine
+                        ? 'bg-[var(--color-primary)] text-white rounded-br-sm'
+                        : 'bg-white dark:bg-[var(--color-dark-card)] border border-[var(--color-border)] dark:border-[var(--color-dark-border)] rounded-bl-sm'
+                    }`}>
+                      {msg.messageType === 'image' && msg.fileUrl && (
+                        <img src={msg.fileUrl} alt="Shared" className="rounded max-w-full mb-1 max-h-24 object-cover" />
+                      )}
+                      {msg.messageType === 'file' && msg.fileUrl && (
+                        <a href={msg.fileUrl} target="_blank" rel="noopener noreferrer" className="underline">{msg.fileName || 'File'}</a>
+                      )}
+                      {msg.content && <p className="whitespace-pre-wrap">{msg.content}</p>}
+                      <p className={`text-[9px] mt-0.5 ${isMine ? 'text-white/60 text-right' : 'text-[var(--color-text-secondary)]'}`}>
+                        {formatTime(msg.timestamp)}
+                        {isMine && (msg.read ? ' ✓✓' : ' ✓')}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={messagesEndRef} />
+            </div>
+            <div className="p-2 border-t border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
+              <div className="flex items-center gap-1">
+                <input type="file" ref={fileInputRef} onChange={handleFileUpload} className="hidden" accept="image/*,.pdf,.doc,.docx" />
+                <button onClick={() => fileInputRef.current?.click()} className="p-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800">
+                  <FiPaperclip className="w-4 h-4 text-[var(--color-text-secondary)]" />
+                </button>
+                <input type="text" value={newMessage} onChange={handleTyping} onKeyPress={handleKeyPress}
+                  placeholder={t('common.typeMessage')}
+                  className="flex-1 px-3 py-1.5 rounded-lg border border-[var(--color-border)] dark:border-[var(--color-dark-border)] bg-white dark:bg-[var(--color-dark-bg)] text-xs outline-none" />
+                <button onClick={sendMessage} disabled={!newMessage.trim()}
+                  className="p-1.5 rounded bg-[var(--color-primary)] text-white disabled:opacity-50">
+                  <FiSend className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 flex items-center justify-center p-4">
+            <div className="text-center">
+              <FiMessageCircle className="w-8 h-8 text-[var(--color-text-secondary)] mx-auto mb-2 opacity-30" />
+              <p className="text-xs text-[var(--color-text-secondary)]">Select a patient to chat</p>
+            </div>
+          </div>
+        )}
       </aside>
 
       <div className="flex-1 space-y-6">
