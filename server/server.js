@@ -13,7 +13,7 @@ import paymentRoutes from './routes/payment.js';
 import chatRoutes from './routes/chat.js';
 import Chat from './models/Chat.js';
 
-dotenv.config({ path: '../.env' });
+dotenv.config();
 
 const app = express();
 const server = createServer(app);
