@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
+import { HeartPlus } from "lucide-react";
 import { FiMail, FiLock, FiEye, FiEyeOff } from 'react-icons/fi';
 import { FcGoogle } from 'react-icons/fc';
 
@@ -62,11 +63,13 @@ const Login = () => {
         {/* Logo placeholder */}
         <div className="text-center mb-8">
           <div className="w-14 h-14 bg-[var(--color-primary)] rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
-            <span className="text-white text-2xl font-bold">⚕</span>
+            <HeartPlus size={28} className="text-white" />
           </div>
+
           <h1 className="text-2xl font-bold text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">
             {t('auth.loginTitle')}
           </h1>
+
           <p className="text-[var(--color-text-secondary)] dark:text-[var(--color-dark-text-secondary)] mt-1">
             {t('auth.loginSubtitle')}
           </p>

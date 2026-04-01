@@ -3,6 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
+import { HeartPlus } from "lucide-react";
 import { FiBell, FiSettings, FiHome, FiFileText, FiCalendar, FiUser, FiChevronDown } from 'react-icons/fi';
 
 const PatientLayout = ({ children }) => {
@@ -49,13 +50,12 @@ const DesktopLayout = ({ doctor, children }) => {
       {/* Left Sidebar */}
       <aside className="w-[220px] min-h-screen bg-white dark:bg-[var(--color-dark-card)] border-r border-[var(--color-border)] dark:border-[var(--color-dark-border)] p-5 flex flex-col fixed left-0 top-0">
         {/* Logo */}
-        <div className="flex items-center gap-2 mb-8 cursor-pointer" onClick={() => navigate('/patient/dashboard')}>
-          {/* TODO: Replace with app logo */}
+        <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/doctor/dashboard')}>
           <div className="w-8 h-8 bg-[var(--color-primary)] rounded-lg flex items-center justify-center">
-            <span className="text-white font-bold text-sm">⚕</span>
+            <HeartPlus size={18} className="text-white" />
           </div>
-          <span className="font-semibold text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">
-            {t('app.name')}
+          <span className="font-semibold text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] hidden sm:block">
+            {t('CareConnect')}
           </span>
         </div>
 
@@ -117,10 +117,9 @@ const DesktopLayout = ({ doctor, children }) => {
                   key={tab.to}
                   to={tab.to}
                   className={({ isActive }) =>
-                    `px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                      isActive
-                        ? 'bg-[var(--color-primary)] text-white'
-                        : 'text-[var(--color-text-secondary)] dark:text-[var(--color-dark-text-secondary)] hover:bg-[var(--color-primary-light)] dark:hover:bg-[var(--color-dark-primary-light)]'
+                    `px-4 py-2 rounded-lg text-sm font-medium transition-all ${isActive
+                      ? 'bg-[var(--color-primary)] text-white'
+                      : 'text-[var(--color-text-secondary)] dark:text-[var(--color-dark-text-secondary)] hover:bg-[var(--color-primary-light)] dark:hover:bg-[var(--color-dark-primary-light)]'
                     }`
                   }
                 >
