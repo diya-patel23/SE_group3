@@ -11,6 +11,7 @@ import doctorRoutes from './routes/doctor.js';
 import patientRoutes from './routes/patient.js';
 import paymentRoutes from './routes/payment.js';
 import chatRoutes from './routes/chat.js';
+import adminRoutes from './routes/admin.js';
 import Chat from './models/Chat.js';
 
 dotenv.config();
@@ -56,6 +57,7 @@ app.use('/api/doctor', doctorRoutes);
 app.use('/api/patient', patientRoutes);
 app.use('/api/payment', paymentRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/admin-x7k9m2', adminRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

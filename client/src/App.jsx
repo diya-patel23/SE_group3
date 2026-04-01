@@ -22,6 +22,7 @@ import PatientProfile from './pages/patient/Profile';
 import PatientCheckout from './pages/patient/Checkout';
 import PatientConnectDoctor from './pages/patient/ConnectDoctor';
 import PatientAppointmentHistory from './pages/patient/AppointmentHistory';
+import AdminPanel from './pages/AdminPanel';
 
 // Layouts
 import DoctorLayout from './layouts/DoctorLayout';
@@ -109,6 +110,9 @@ const AppRoutes = () => {
 
       {/* Connect via invite link */}
       <Route path="/connect" element={<Navigate to="/patient/connect-doctor" />} />
+
+      {/* Hidden admin panel — access gated by secret key */}
+      <Route path="/admin-x7k9m2" element={<AdminPanel />} />
 
       {/* Catch all */}
       <Route path="*" element={<Navigate to="/" />} />
