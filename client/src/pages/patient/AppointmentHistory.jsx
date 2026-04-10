@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import api from '../../services/api';
-import { FiX } from 'react-icons/fi';
+import { FiX, FiVideo, FiClock } from 'react-icons/fi';
 
 const AppointmentHistory = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [appointments, setAppointments] = useState([]);
 
   useEffect(() => {
@@ -26,6 +28,26 @@ const AppointmentHistory = () => {
   };
 
   const statusColors = { confirmed: 'bg-green-100 text-[var(--color-success)] dark:bg-green-900/20', pending: 'bg-yellow-100 text-[var(--color-warning)] dark:bg-yellow-900/20', cancelled: 'bg-red-100 text-[var(--color-error)] dark:bg-red-900/20', declined: 'bg-red-100 text-[var(--color-error)] dark:bg-red-900/20', completed: 'bg-blue-100 text-[var(--color-primary)] dark:bg-blue-900/20' };
+
+  // Check if current time is within the appointment window (15 min before start through end)
+  const isCallJoinable = (apt) => {
+    const now = new Date();
+    const aptDate = new Date(apt.date);
+    if (now.toDateString() !== aptDate.toDateString()) return false;
+    const timeParts = apt.time?.split(' - ') || [];
+    if (timeParts.length === 0) return false;
+    const [startH, startM] = timeParts[0].split(':').map(Number);
+    const startMinutes = startH * 60 + startM - 15;
+    let endMinutes;
+    if (timeParts[1]) {
+      const [endH, endM] = timeParts[1].split(':').map(Number);
+      endMinutes = endH * 60 + endM + 15;
+    } else {
+      endMinutes = startH * 60 + startM + 45;
+    }
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    return nowMinutes >= startMinutes && nowMinutes <= endMinutes;
+  };
 
   return (
     <div className="space-y-4">
@@ -56,6 +78,20 @@ const AppointmentHistory = () => {
           <div className="mt-2 flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
             <span className="capitalize">{a.consultationType}</span>
             <span>₹{a.fee}</span>
+            {a.consultationType === 'video' && a.status === 'confirmed' && (
+              isCallJoinable(a) ? (
+                <button
+                  onClick={() => navigate(`/video-call/${a._id}`)}
+                  className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--color-primary)] text-white text-xs font-medium hover:bg-[var(--color-primary-dark)] transition-all shadow-sm animate-pulse ml-auto"
+                >
+                  <FiVideo className="w-3.5 h-3.5" /> Join Video Call
+                </button>
+              ) : (
+                <span className="flex items-center gap-1 text-[10px] text-[var(--color-text-secondary)] ml-auto">
+                  <FiClock className="w-3 h-3" /> Video call available at appointment time
+                </span>
+              )
+            )}
           </div>
         </div>
       ))}

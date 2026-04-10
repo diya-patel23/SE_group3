@@ -321,7 +321,7 @@ const AddRecordModal = ({ onClose, onSave }) => {
       formData.append('recordedAt', form.recordedAt);
       formData.append('visibleToPatient', form.visibleToPatient);
       files.forEach(f => formData.append('reportFiles', f));
-      await api.post('/doctor/records', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+      await api.post('/doctor/records', formData);
       onSave();
     } catch (err) { console.error(err); }
     setLoading(false);

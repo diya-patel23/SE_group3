@@ -1,15 +1,18 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import socket, { connectSocket, getChatRoomId } from '../../services/socket';
-import { FiPlus, FiCheck, FiX, FiChevronLeft, FiChevronRight, FiSend, FiPaperclip, FiMessageCircle, FiCheckCircle, FiClock } from 'react-icons/fi';
+import { FiPlus, FiCheck, FiX, FiChevronLeft, FiChevronRight, FiSend, FiPaperclip, FiMessageCircle, FiCheckCircle, FiClock, FiVideo } from 'react-icons/fi';
 
 const Appointments = () => {
   const { t } = useTranslation();
   const { userProfile } = useAuth();
+  const navigate = useNavigate();
   const [slots, setSlots] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [confirmedVideoApts, setConfirmedVideoApts] = useState([]);
   const [weekOffset, setWeekOffset] = useState(0);
   const [slotForm, setSlotForm] = useState({ date: '', startTime: '', endTime: '', fee: '' });
   const [loading, setLoading] = useState(false);
@@ -40,7 +43,7 @@ const Appointments = () => {
   const weekDates = getWeekDates();
   const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-  useEffect(() => { fetchSlots(); fetchRequests(); }, [weekOffset]);
+  useEffect(() => { fetchSlots(); fetchRequests(); fetchConfirmedVideoApts(); }, [weekOffset]);
 
   useEffect(() => {
     if (currentUserId) {
@@ -107,6 +110,56 @@ const Appointments = () => {
       const { data } = await api.get('/doctor/appointments?status=pending');
       setRequests(data.appointments || []);
     } catch (err) { console.error(err); }
+  };
+
+  const fetchConfirmedVideoApts = async () => {
+    try {
+      const { data } = await api.get('/doctor/appointments?status=confirmed');
+      const videoApts = (data.appointments || []).filter(a => a.consultationType === 'video');
+      // Filter out past appointments (only show today's upcoming/active or future)
+      const now = new Date();
+      const activeVideoApts = videoApts.filter(a => {
+        const aptDate = new Date(a.date);
+        // Future date — always show
+        if (aptDate.toDateString() !== now.toDateString()) return aptDate > now;
+        // Same day — check if the time window has passed
+        const timeParts = a.time?.split(' - ') || [];
+        if (timeParts.length === 0) return false;
+        let endMinutes;
+        if (timeParts[1]) {
+          const [endH, endM] = timeParts[1].split(':').map(Number);
+          endMinutes = endH * 60 + endM + 15; // 15 min buffer after end
+        } else {
+          const [startH, startM] = timeParts[0].split(':').map(Number);
+          endMinutes = startH * 60 + startM + 45; // default 30 min + 15 buffer
+        }
+        const nowMinutes = now.getHours() * 60 + now.getMinutes();
+        return nowMinutes <= endMinutes;
+      });
+      setConfirmedVideoApts(activeVideoApts);
+    } catch (err) { console.error(err); }
+  };
+
+  // Check if current time is within the appointment window (15 min before start through end)
+  const isCallJoinable = (apt) => {
+    const now = new Date();
+    const aptDate = new Date(apt.date);
+    // Check if same day
+    if (now.toDateString() !== aptDate.toDateString()) return false;
+    // Parse time range like "09:00 - 09:30" or "09:00"
+    const timeParts = apt.time?.split(' - ') || [];
+    if (timeParts.length === 0) return false;
+    const [startH, startM] = timeParts[0].split(':').map(Number);
+    const startMinutes = startH * 60 + startM - 15; // 15 min buffer before
+    let endMinutes;
+    if (timeParts[1]) {
+      const [endH, endM] = timeParts[1].split(':').map(Number);
+      endMinutes = endH * 60 + endM + 15; // 15 min buffer after
+    } else {
+      endMinutes = startH * 60 + startM + 45; // default 30 min + 15 buffer
+    }
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    return nowMinutes >= startMinutes && nowMinutes <= endMinutes;
   };
 
   const fetchChatPatients = async () => {
@@ -395,6 +448,50 @@ const Appointments = () => {
                 })}
               </div>
             </section>
+
+            {/* Video Consultations */}
+            {confirmedVideoApts.length > 0 && (
+              <section className="card p-6">
+                <h2 className="text-lg font-bold text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] mb-4 flex items-center gap-2">
+                  <FiVideo className="w-5 h-5 text-[var(--color-primary)]" />
+                  Video Consultations
+                </h2>
+                <div className="space-y-3">
+                  {confirmedVideoApts.map(apt => {
+                    const joinable = isCallJoinable(apt);
+                    return (
+                      <div key={apt._id} className={`flex items-center justify-between p-4 rounded-xl border transition-all ${
+                        joinable
+                          ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)]/30 dark:bg-[var(--color-dark-primary-light)]'
+                          : 'border-[var(--color-border)] dark:border-[var(--color-dark-border)]'
+                      }`}>
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-[var(--color-primary)] flex items-center justify-center text-white font-bold text-sm">
+                            {apt.patientId?.name?.[0] || 'P'}
+                          </div>
+                          <div>
+                            <p className="font-medium text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">{apt.patientId?.name}</p>
+                            <p className="text-xs text-[var(--color-text-secondary)]">{new Date(apt.date).toLocaleDateString('en-IN')} · {apt.time}</p>
+                          </div>
+                        </div>
+                        {joinable ? (
+                          <button
+                            onClick={() => navigate(`/video-call/${apt._id}`)}
+                            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--color-primary)] text-white text-sm font-medium hover:bg-[var(--color-primary-dark)] transition-all shadow-md animate-pulse"
+                          >
+                            <FiVideo className="w-4 h-4" /> Join Call
+                          </button>
+                        ) : (
+                          <span className="flex items-center gap-1.5 text-xs text-[var(--color-text-secondary)] bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] px-3 py-1.5 rounded-lg">
+                            <FiClock className="w-3.5 h-3.5" /> Scheduled
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {/* Requests */}
             <section className="card p-6">

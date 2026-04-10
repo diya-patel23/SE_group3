@@ -23,6 +23,7 @@ import PatientCheckout from './pages/patient/Checkout';
 import PatientConnectDoctor from './pages/patient/ConnectDoctor';
 import PatientAppointmentHistory from './pages/patient/AppointmentHistory';
 import AdminPanel from './pages/AdminPanel';
+import VideoCall from './pages/VideoCall';
 
 // Layouts
 import DoctorLayout from './layouts/DoctorLayout';
@@ -107,6 +108,13 @@ const AppRoutes = () => {
       <Route path="/patient/profile" element={<PatientRoute skipConnectionCheck><PatientProfile /></PatientRoute>} />
       <Route path="/patient/checkout" element={<PatientRoute><PatientCheckout /></PatientRoute>} />
       <Route path="/patient/appointments/history" element={<PatientRoute><PatientAppointmentHistory /></PatientRoute>} />
+
+      {/* Video call room */}
+      <Route path="/video-call/:roomId" element={
+        <ProtectedRoute>
+          <VideoCall />
+        </ProtectedRoute>
+      } />
 
       {/* Connect via invite link */}
       <Route path="/connect" element={<Navigate to="/patient/connect-doctor" />} />

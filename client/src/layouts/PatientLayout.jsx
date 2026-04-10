@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { HeartPlus } from "lucide-react";
-import { FiBell, FiSettings, FiHome, FiFileText, FiCalendar, FiUser, FiChevronDown } from 'react-icons/fi';
+import { FiBell, FiSettings, FiHome, FiFileText, FiCalendar, FiUser, FiChevronDown, FiVideo, FiClock } from 'react-icons/fi';
+import api from '../services/api';
 
 const PatientLayout = ({ children }) => {
   const { t } = useTranslation();
@@ -35,6 +36,7 @@ const DesktopLayout = ({ doctor, children }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [showDoctorDropdown, setShowDoctorDropdown] = useState(false);
+  const [videoApts, setVideoApts] = useState([]);
 
   const profile = userProfile?.profile;
   const patientId = profile?.patientId || userProfile?.patientId || '#PT-00000';
@@ -44,6 +46,49 @@ const DesktopLayout = ({ doctor, children }) => {
     { to: '/patient/dashboard', label: t('patient.dashboard') },
     { to: '/patient/records', label: t('patient.myRecords') },
   ];
+
+  // Fetch confirmed video appointments
+  useEffect(() => {
+    const fetchVideoApts = async () => {
+      try {
+        const { data } = await api.get('/patient/appointments/history');
+        const confirmed = (data.appointments || []).filter(
+          a => a.consultationType === 'video' && a.status === 'confirmed'
+        );
+        // Filter out past appointments
+        const now = new Date();
+        const upcoming = confirmed.filter(a => {
+          const aptDate = new Date(a.date);
+          if (aptDate.toDateString() === now.toDateString()) return true; // today
+          return aptDate > now; // future
+        });
+        setVideoApts(upcoming);
+      } catch (err) { console.error(err); }
+    };
+    fetchVideoApts();
+    const interval = setInterval(fetchVideoApts, 60000); // refresh every minute
+    return () => clearInterval(interval);
+  }, []);
+
+  // Check if current time is within the appointment window
+  const isCallJoinable = (apt) => {
+    const now = new Date();
+    const aptDate = new Date(apt.date);
+    if (now.toDateString() !== aptDate.toDateString()) return false;
+    const timeParts = apt.time?.split(' - ') || [];
+    if (timeParts.length === 0) return false;
+    const [startH, startM] = timeParts[0].split(':').map(Number);
+    const startMinutes = startH * 60 + startM - 15;
+    let endMinutes;
+    if (timeParts[1]) {
+      const [endH, endM] = timeParts[1].split(':').map(Number);
+      endMinutes = endH * 60 + endM + 15;
+    } else {
+      endMinutes = startH * 60 + startM + 45;
+    }
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    return nowMinutes >= startMinutes && nowMinutes <= endMinutes;
+  };
 
   return (
     <div className="min-h-screen bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] transition-colors duration-300 flex">
@@ -81,8 +126,50 @@ const DesktopLayout = ({ doctor, children }) => {
           </p>
         </div>
 
-        {/* Notifications */}
+        {/* Video Consultations */}
         <div className="flex-1">
+          {videoApts.length > 0 && (
+            <div className="mb-4">
+              <h4 className="text-xs font-semibold text-[var(--color-text-secondary)] dark:text-[var(--color-dark-text-secondary)] uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                <FiVideo className="w-3.5 h-3.5 text-[var(--color-primary)]" />
+                Video Calls
+              </h4>
+              <div className="space-y-2">
+                {videoApts.map(apt => {
+                  const joinable = isCallJoinable(apt);
+                  return (
+                    <div key={apt._id} className={`p-2.5 rounded-lg border transition-all ${
+                      joinable
+                        ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)]/40 dark:bg-[var(--color-dark-primary-light)]'
+                        : 'border-[var(--color-border)] dark:border-[var(--color-dark-border)]'
+                    }`}>
+                      <p className="text-[11px] font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] mb-1 truncate">
+                        Dr. {apt.doctorId?.name || 'Doctor'}
+                      </p>
+                      <p className="text-[10px] text-[var(--color-text-secondary)] mb-2 flex items-center gap-1">
+                        <FiClock className="w-3 h-3" />
+                        {new Date(apt.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} · {apt.time}
+                      </p>
+                      {joinable ? (
+                        <button
+                          onClick={() => navigate(`/video-call/${apt._id}`)}
+                          className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-[var(--color-primary)] text-white text-[11px] font-medium hover:bg-[var(--color-primary-dark)] transition-all shadow-sm animate-pulse"
+                        >
+                          <FiVideo className="w-3.5 h-3.5" /> Join Now
+                        </button>
+                      ) : (
+                        <span className="flex items-center justify-center gap-1 text-[10px] text-[var(--color-text-secondary)] bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] px-2 py-1 rounded-lg">
+                          <FiClock className="w-3 h-3" /> Upcoming
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Notifications */}
           <h4 className="text-xs font-semibold text-[var(--color-text-secondary)] dark:text-[var(--color-dark-text-secondary)] uppercase tracking-wider mb-3">
             {t('patient.notifications')}
           </h4>
