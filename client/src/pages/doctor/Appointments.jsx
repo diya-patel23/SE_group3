@@ -98,8 +98,8 @@ const Appointments = () => {
 
   const fetchSlots = async () => {
     try {
-      const s = weekDates[0].toISOString().split('T')[0];
-      const e = weekDates[6].toISOString().split('T')[0];
+      const s = weekDates[0].toLocaleDateString('en-CA'); // YYYY-MM-DD in local timezone
+      const e = weekDates[6].toLocaleDateString('en-CA');
       const { data } = await api.get(`/doctor/slots?startDate=${s}&endDate=${e}`);
       setSlots(data.slots || []);
     } catch (err) { console.error(err); }
@@ -255,8 +255,8 @@ const Appointments = () => {
   };
 
   const getSlotsForDate = (date) => {
-    const ds = date.toISOString().split('T')[0];
-    return slots.filter(s => new Date(s.date).toISOString().split('T')[0] === ds);
+    const ds = date.toLocaleDateString('en-CA'); // YYYY-MM-DD in local timezone
+    return slots.filter(s => new Date(s.date).toLocaleDateString('en-CA') === ds);
   };
 
   const isToday = (date) => new Date().toDateString() === date.toDateString();
