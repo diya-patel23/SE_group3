@@ -15,6 +15,7 @@ export const getProfile = async (req, res) => {
       .populate('connectedDoctorId', 'name photo specialization consultationFee userId');
     res.json({ profile });
   } catch (error) {
+    console.error('getProfile patient error:', error);
     res.status(500).json({ error: 'Failed to fetch profile' });
   }
 };
@@ -25,19 +26,60 @@ export const updateProfile = async (req, res) => {
     const updates = { ...req.body };
 
     if (req.file) {
-      const result = await uploadToCloudinary(req.file.buffer, { folder: 'patient_photos' });
-      updates.photo = result.secure_url;
+      try {
+        const result = await uploadToCloudinary(req.file.buffer, { folder: 'patient_photos' });
+        updates.photo = result.secure_url;
+      } catch (error) {
+        console.error('Photo upload error:', error);
+        return res.status(500).json({ error: 'Failed to upload photo' });
+      }
+    }
+
+    // Map frontend field 'dateOfBirth' to backend 'dob'
+    if (updates.dateOfBirth !== undefined) {
+      updates.dob = updates.dateOfBirth === '' ? null : updates.dateOfBirth;
+      delete updates.dateOfBirth;
+    }
+
+    // Ensure dob is not an empty string
+    if (updates.dob === '') {
+      updates.dob = null;
+    }
+
+    // Sanitize photo URL
+    if (!updates.photo || updates.photo === '' || updates.photo === 'undefined' || updates.photo === 'null') {
+      updates.photo = null;
+    }
+
+    // Sanitize Gender
+    if (updates.gender === '') {
+      updates.gender = null;
+    }
+
+    // Separation of concerns: Use $set carefully
+    const allowedUpdates = ['name', 'phone', 'dob', 'gender', 'photo', 'bloodGroup', 'allergies', 'emergencyContact'];
+    const filteredUpdates = {};
+    Object.keys(updates).forEach(key => {
+      if (allowedUpdates.includes(key)) {
+        filteredUpdates[key] = updates[key];
+      }
+    });
+
+    // Name fallback for validation
+    if (!filteredUpdates.name || filteredUpdates.name.trim() === '') {
+      filteredUpdates.name = req.user?.name || 'Patient';
     }
 
     const profile = await PatientProfile.findOneAndUpdate(
-      { userId: req.user._id },
-      updates,
-      { new: true }
+      { userId: req.user?._id },
+      { $set: filteredUpdates },
+      { new: true, upsert: true, runValidators: false }
     );
 
     res.json({ profile });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update profile' });
+    console.error('updateProfile error:', error);
+    res.status(500).json({ error: 'Failed to save profile' });
   }
 };
 
@@ -60,11 +102,12 @@ export const connectDoctor = async (req, res) => {
     const profile = await PatientProfile.findOneAndUpdate(
       { userId: req.user._id },
       { connectedDoctorId: doctor._id },
-      { new: true }
+      { new: true, upsert: true }
     ).populate('connectedDoctorId', 'name photo specialization consultationFee userId');
 
     res.json({ profile, doctor });
   } catch (error) {
+    console.error('connectDoctor error:', error);
     res.status(500).json({ error: 'Failed to connect to doctor' });
   }
 };
@@ -85,6 +128,7 @@ export const searchDoctors = async (req, res) => {
 
     res.json({ doctors });
   } catch (error) {
+    console.error('searchDoctors error:', error);
     res.status(500).json({ error: 'Failed to search doctors' });
   }
 };
@@ -107,6 +151,7 @@ export const getSlots = async (req, res) => {
     const slots = await TimeSlot.find(query).sort({ startTime: 1 });
     res.json({ slots });
   } catch (error) {
+    console.error('getSlots error:', error);
     res.status(500).json({ error: 'Failed to fetch slots' });
   }
 };
@@ -117,7 +162,7 @@ export const createAppointment = async (req, res) => {
     const { slotId, consultationType, paymentId, razorpayOrderId } = req.body;
     let patientProfile = await PatientProfile.findOne({ userId: req.user._id });
 
-    // Fallback: Create profile if missing for a patient user
+    // Fallback: Create profile if missing
     if (!patientProfile && req.user.role === 'patient') {
       patientProfile = await PatientProfile.create({
         userId: req.user._id,
@@ -126,15 +171,13 @@ export const createAppointment = async (req, res) => {
     }
 
     if (!patientProfile) {
-      return res.status(404).json({ error: 'Patient profile not found. Please complete your registration.' });
+      return res.status(404).json({ error: 'Patient profile not found' });
     }
 
     const slot = await TimeSlot.findById(slotId);
-
     if (!slot) return res.status(404).json({ error: 'Slot not found' });
     if (slot.isBooked) return res.status(400).json({ error: 'Slot already booked' });
 
-    // Mark slot as booked
     slot.isBooked = true;
     slot.bookedByPatientId = patientProfile._id;
     await slot.save();
@@ -154,7 +197,7 @@ export const createAppointment = async (req, res) => {
 
     res.status(201).json({ appointment });
   } catch (error) {
-    console.error('Create appointment error:', error);
+    console.error('createAppointment error:', error);
     res.status(500).json({ error: 'Failed to create appointment' });
   }
 };
@@ -172,7 +215,6 @@ export const getAppointments = async (req, res) => {
     if (!patientProfile) return res.json({ appointments: [] });
 
     const { status } = req.query;
-    
     const query = { patientId: patientProfile._id };
     if (status) query.status = status;
 
@@ -186,6 +228,7 @@ export const getAppointments = async (req, res) => {
 
     res.json({ appointments });
   } catch (error) {
+    console.error('getAppointments error:', error);
     res.status(500).json({ error: 'Failed to fetch appointments' });
   }
 };
@@ -200,17 +243,14 @@ export const cancelAppointment = async (req, res) => {
       return res.status(400).json({ error: 'Only confirmed appointments can be cancelled' });
     }
 
-    // Cancel — NO refund
     appointment.status = 'cancelled';
     await appointment.save();
 
-    // Free the slot
     await TimeSlot.findByIdAndUpdate(appointment.slotId, {
       isBooked: false,
       bookedByPatientId: null,
     });
 
-    // Send cancellation email
     const patientProfile = await PatientProfile.findById(appointment.patientId);
     const patientUser = await User.findById(patientProfile.userId);
     const doctorProfile = await DoctorProfile.findById(appointment.doctorId);
@@ -223,8 +263,9 @@ export const cancelAppointment = async (req, res) => {
       });
     }
 
-    res.json({ appointment, message: 'Appointment cancelled. No refund will be issued.' });
+    res.json({ appointment, message: 'Appointment cancelled' });
   } catch (error) {
+    console.error('cancelAppointment error:', error);
     res.status(500).json({ error: 'Failed to cancel appointment' });
   }
 };
@@ -250,6 +291,7 @@ export const getAppointmentHistory = async (req, res) => {
 
     res.json({ appointments });
   } catch (error) {
+    console.error('getAppointmentHistory error:', error);
     res.status(500).json({ error: 'Failed to fetch appointment history' });
   }
 };
@@ -278,6 +320,7 @@ export const getRecords = async (req, res) => {
 
     res.json({ records });
   } catch (error) {
+    console.error('getRecords error:', error);
     res.status(500).json({ error: 'Failed to fetch records' });
   }
 };
@@ -297,6 +340,7 @@ export const getAnnouncements = async (req, res) => {
 
     res.json({ announcements });
   } catch (error) {
+    console.error('getAnnouncements error:', error);
     res.status(500).json({ error: 'Failed to fetch announcements' });
   }
 };

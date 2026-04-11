@@ -24,6 +24,7 @@ export const getProfile = async (req, res) => {
     const profile = await DoctorProfile.findOne({ userId: req.user._id });
     res.json({ profile });
   } catch (error) {
+    console.error('getProfile doctor error:', error);
     res.status(500).json({ error: 'Failed to fetch profile' });
   }
 };
@@ -87,15 +88,29 @@ export const updateProfile = async (req, res) => {
     if (updates.consultationFee) updates.consultationFee = parseFloat(updates.consultationFee);
     if (updates.experience) updates.experience = parseInt(updates.experience);
 
+    // Sanitize and fallback name
+    if (!updates.name || updates.name.trim() === '') {
+      updates.name = req.user.name || 'Doctor';
+    }
+
+    // Sanitize Gender
+    if (updates.gender === '') {
+      updates.gender = null;
+    }
+
     const profile = await DoctorProfile.findOneAndUpdate(
       { userId: req.user._id },
-      updates,
-      { new: true }
+      { $set: updates },
+      { new: true, upsert: true, runValidators: false }
     );
 
     res.json({ profile });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update profile' });
+    console.error('updateProfile doctor error:', error);
+    res.status(500).json({ 
+      error: 'Failed to update profile',
+      details: error.message 
+    });
   }
 };
 

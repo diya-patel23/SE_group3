@@ -1,4 +1,6 @@
 import dotenv from 'dotenv';
+dotenv.config();
+
 import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
@@ -14,7 +16,6 @@ import chatRoutes from './routes/chat.js';
 import adminRoutes from './routes/admin.js';
 import Chat from './models/Chat.js';
 
-dotenv.config();
 
 const app = express();
 const server = createServer(app);

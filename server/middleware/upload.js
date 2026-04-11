@@ -1,5 +1,5 @@
 import multer from 'multer';
-import { v2 as cloudinary } from 'cloudinary';
+import cloudinary from '../config/cloudinary.js';
 import { Readable } from 'stream';
 
 // Configure multer for memory storage
@@ -32,7 +32,7 @@ const uploadToCloudinary = (buffer, options = {}) => {
       {
         folder: options.folder || 'clinic_management',
         resource_type: options.resource_type || 'auto',
-        type: 'private',
+        type: 'upload',
         ...options,
       },
       (error, result) => {
