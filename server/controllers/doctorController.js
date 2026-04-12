@@ -301,12 +301,14 @@ export const getRecords = async (req, res) => {
 
     if (search) {
       const searchLower = search.toLowerCase();
+      const includeIssues = req.query.includeIssues === 'true';
       records = records.filter(r => {
         const patientName = r.isRegisteredPatient ? r.patientId?.name : r.walkinPatientName;
-        return (
-          patientName?.toLowerCase().includes(searchLower) ||
-          r.issueOrProblem?.toLowerCase().includes(searchLower)
-        );
+        const nameMatch = patientName?.toLowerCase().includes(searchLower);
+        if (includeIssues) {
+          return nameMatch || r.issueOrProblem?.toLowerCase().includes(searchLower);
+        }
+        return nameMatch;
       });
     }
 

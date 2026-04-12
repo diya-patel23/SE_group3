@@ -1,9 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
-import { FiPlus, FiPaperclip, FiFileText, FiSearch, FiCalendar, FiEye, FiEyeOff, FiX, FiUser } from 'react-icons/fi';
+import { FiPlus, FiPaperclip, FiFileText, FiSearch, FiCalendar, FiEye, FiEyeOff, FiX, FiUser, FiUploadCloud, FiDownload, FiTrash2 } from 'react-icons/fi';
 
 const Dashboard = () => {
   const { t } = useTranslation();
@@ -14,6 +14,7 @@ const Dashboard = () => {
   const [showAddRecord, setShowAddRecord] = useState(false);
   const [patientHistory, setPatientHistory] = useState([]);
   const [historySearch, setHistorySearch] = useState('');
+  const [includeIssues, setIncludeIssues] = useState(false);
   const [allRecords, setAllRecords] = useState([]);
 
 
@@ -33,7 +34,7 @@ const Dashboard = () => {
       }
     }, 300);
     return () => clearTimeout(timer);
-  }, [historySearch]);
+  }, [historySearch, includeIssues]);
 
   const getDeduplicatedRecords = (recs) => {
     // Show only the most recent record per unique patient, max 3
@@ -67,7 +68,7 @@ const Dashboard = () => {
 
   const searchHistory = async (q) => {
     try {
-      const { data } = await api.get(`/doctor/records?search=${q}`);
+      const { data } = await api.get(`/doctor/records?search=${q}&includeIssues=${includeIssues}`);
       // Deduplicate search results too (1 per patient)
       setPatientHistory(getDeduplicatedRecords(data.records || []));
     } catch (err) { console.error(err); }
@@ -172,10 +173,23 @@ const Dashboard = () => {
                   </td>
                   <td className="py-3 px-4 text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">{rec.issueOrProblem}</td>
                   <td className="py-3 px-4">
-                    {rec.reportFiles?.length > 0 && <button className="text-[var(--color-primary)]"><FiPaperclip className="w-4 h-4" /></button>}
+                    {rec.reportFiles?.length > 0 && (
+                      <div className="flex items-center gap-1">
+                        {rec.reportFiles.map((url, i) => (
+                          <a key={i} href={url} target="_blank" rel="noopener noreferrer" title={`Report ${i + 1}`}
+                            className="p-1 text-[var(--color-primary)] hover:bg-[var(--color-primary-light)] dark:hover:bg-[var(--color-dark-primary-light)] rounded transition-colors">
+                            <FiDownload className="w-4 h-4" />
+                          </a>
+                        ))}
+                      </div>
+                    )}
                   </td>
                   <td className="py-3 px-4">
-                    {rec.prescriptionText && <button className="text-[var(--color-primary)]"><FiFileText className="w-4 h-4" /></button>}
+                    {rec.prescriptionText && (
+                      <button onClick={() => handlePatientClick(rec)} className="text-[var(--color-primary)] hover:bg-[var(--color-primary-light)] dark:hover:bg-[var(--color-dark-primary-light)] p-1 rounded transition-colors" title="View prescription">
+                        <FiFileText className="w-4 h-4" />
+                      </button>
+                    )}
                   </td>
                   <td className="py-3 px-4">
                     <button onClick={() => toggleVisibility(rec._id, rec.visibleToPatient)}
@@ -195,15 +209,22 @@ const Dashboard = () => {
       <section className="card p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
           <h2 className="text-lg font-bold text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">{t('doctor.patientHistory')}</h2>
-          <div className="relative w-full md:w-72">
-            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-secondary)]" />
-            <input
-              type="text"
-              placeholder={t('doctor.searchPatients')}
-              value={historySearch}
-              onChange={(e) => setHistorySearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] rounded-xl border border-[var(--color-border)] dark:border-[var(--color-dark-border)] text-sm outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20 transition-all"
-            />
+          <div className="flex items-center gap-3">
+            <div className="relative w-full md:w-72">
+              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-secondary)]" />
+              <input
+                type="text"
+                placeholder={t('doctor.searchPatients')}
+                value={historySearch}
+                onChange={(e) => setHistorySearch(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] rounded-xl border border-[var(--color-border)] dark:border-[var(--color-dark-border)] text-sm outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20 transition-all"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] whitespace-nowrap cursor-pointer select-none">
+              <input type="checkbox" checked={includeIssues} onChange={(e) => setIncludeIssues(e.target.checked)}
+                className="rounded border-[var(--color-border)] text-[var(--color-primary)] focus:ring-[var(--color-primary)]" />
+              Search in issues
+            </label>
           </div>
         </div>
         <div className="space-y-4">
@@ -229,6 +250,16 @@ const Dashboard = () => {
                   </span>
                 </div>
                 <p className="text-sm text-[var(--color-text-secondary)] mb-2">{rec.issueOrProblem}</p>
+                {rec.reportFiles?.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-2" onClick={(e) => e.stopPropagation()}>
+                    {rec.reportFiles.map((url, i) => (
+                      <a key={i} href={url} target="_blank" rel="noopener noreferrer"
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-gray-700 border border-[var(--color-border)] dark:border-[var(--color-dark-border)] text-xs text-[var(--color-primary)] font-medium hover:border-[var(--color-primary)] transition-colors">
+                        <FiDownload className="w-3 h-3" /> Report {i + 1}
+                      </a>
+                    ))}
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <p className="text-xs text-[var(--color-text-secondary)] flex items-center gap-1">
                     <FiCalendar className="w-3 h-3" />
@@ -252,7 +283,14 @@ const Dashboard = () => {
 
 const AddRecordModal = ({ onClose, onSave }) => {
   const { t } = useTranslation();
-  const [form, setForm] = useState({ patientId: '', walkinPatientName: '', issueOrProblem: '', prescriptionText: '', recordedAt: new Date().toISOString().slice(0, 16), visibleToPatient: false });
+  // Use local time (not UTC) for the default datetime-local value
+  const getLocalDatetime = () => {
+    const now = new Date();
+    const offset = now.getTimezoneOffset();
+    const local = new Date(now.getTime() - offset * 60000);
+    return local.toISOString().slice(0, 16);
+  };
+  const [form, setForm] = useState({ patientId: '', walkinPatientName: '', issueOrProblem: '', prescriptionText: '', recordedAt: getLocalDatetime(), visibleToPatient: false });
   const [files, setFiles] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
@@ -260,6 +298,7 @@ const AddRecordModal = ({ onClose, onSave }) => {
   const [isWalkin, setIsWalkin] = useState(false);
   const [loading, setLoading] = useState(false);
   const [issueSuggestions, setIssueSuggestions] = useState([]);
+  const justSelectedRef = useRef(false);
 
   const searchPatients = async (q) => {
     setSearchQuery(q);
@@ -279,6 +318,7 @@ const AddRecordModal = ({ onClose, onSave }) => {
   };
 
   const selectPatient = (p) => {
+    justSelectedRef.current = true;
     if (p.isWalkin) {
       // Walk-in patient from suggestions
       setForm(prev => ({ ...prev, patientId: '', walkinPatientName: p.name, visibleToPatient: false }));
@@ -298,12 +338,19 @@ const AddRecordModal = ({ onClose, onSave }) => {
   const handleBlur = () => {
     // If user typed a name but didn't select from dropdown → walk-in
     setTimeout(() => {
-      if (searchQuery && !form.patientId) {
-        setIsWalkin(true);
-        setForm(prev => ({ ...prev, walkinPatientName: searchQuery, visibleToPatient: false }));
-        setSuggestions([]);
+      if (justSelectedRef.current) {
+        justSelectedRef.current = false;
+        return;
       }
-    }, 200);
+      setSearchQuery(prev => {
+        if (prev && !form.patientId) {
+          setIsWalkin(true);
+          setForm(f => ({ ...f, walkinPatientName: prev, visibleToPatient: false }));
+          setSuggestions([]);
+        }
+        return prev;
+      });
+    }, 250);
   };
 
   const handleSubmit = async () => {
@@ -349,7 +396,8 @@ const AddRecordModal = ({ onClose, onSave }) => {
             {suggestions.length > 0 && (
               <div className="absolute z-10 w-full mt-1 card shadow-lg max-h-40 overflow-y-auto">
                 {suggestions.map(p => (
-                  <button key={p._id} onClick={() => selectPatient(p)}
+                  <button key={p._id}
+                    onMouseDown={(e) => { e.preventDefault(); selectPatient(p); }}
                     className="w-full text-left px-4 py-2 hover:bg-[var(--color-primary-light)] dark:hover:bg-[var(--color-dark-primary-light)] text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">
                     {p.name} {p.isWalkin
                       ? <span className="text-[var(--color-warning)] text-xs italic">(walk-in)</span>
@@ -393,7 +441,25 @@ const AddRecordModal = ({ onClose, onSave }) => {
           </div>
           <div>
             <label className="block text-sm font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] mb-1">{t('doctor.reports')}</label>
-            <input type="file" multiple accept="image/*,.pdf" onChange={(e) => setFiles([...e.target.files])} className="text-sm" />
+            <label className="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-[var(--color-border)] dark:border-[var(--color-dark-border)] rounded-xl cursor-pointer hover:border-[var(--color-primary)] hover:bg-[var(--color-primary-light)]/30 dark:hover:bg-[var(--color-dark-primary-light)]/30 transition-all">
+              <FiUploadCloud className="w-8 h-8 text-[var(--color-text-secondary)] mb-1" />
+              <span className="text-sm text-[var(--color-text-secondary)]">Click to upload files</span>
+              <span className="text-[10px] text-[var(--color-text-secondary)] mt-0.5">Images or PDF (max 5)</span>
+              <input type="file" multiple accept="image/*,.pdf" onChange={(e) => setFiles(prev => [...prev, ...e.target.files])} className="hidden" />
+            </label>
+            {files.length > 0 && (
+              <div className="flex flex-wrap gap-2 mt-2">
+                {files.map((f, i) => (
+                  <span key={i} className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-[var(--color-primary-light)] dark:bg-[var(--color-dark-primary-light)] text-[var(--color-primary)]">
+                    <FiPaperclip className="w-3 h-3" />
+                    {f.name}
+                    <button type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))} className="ml-0.5 hover:text-[var(--color-error)] transition-colors">
+                      <FiX className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] mb-1">{t('doctor.prescriptions')}</label>

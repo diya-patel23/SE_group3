@@ -125,6 +125,26 @@ const RecordCard = ({ rec, t, onToggleVisibility }) => {
             </button>
           </div>
 
+          {/* Report files — always visible */}
+          {rec.reportFiles?.length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-3">
+              {rec.reportFiles.map((file, i) => (
+                <a key={i} href={file} target="_blank" rel="noopener noreferrer"
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white dark:bg-gray-700 border border-[var(--color-border)] dark:border-[var(--color-dark-border)] text-xs text-[var(--color-primary)] font-medium hover:border-[var(--color-primary)] hover:bg-gray-50 transition-colors">
+                  <FiDownload className="w-3 h-3" /> Report {i + 1}
+                </a>
+              ))}
+            </div>
+          )}
+          {rec.prescriptionFile && (
+            <div className="mt-2">
+              <a href={rec.prescriptionFile} target="_blank" rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white dark:bg-gray-700 border border-[var(--color-border)] dark:border-[var(--color-dark-border)] text-xs text-[var(--color-primary)] font-medium hover:border-[var(--color-primary)] hover:bg-gray-50 transition-colors">
+                <FiDownload className="w-3 h-3" /> Prescription File
+              </a>
+            </div>
+          )}
+
           <div className="flex items-center justify-between mt-3 pt-3 border-t border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
             <div className="flex items-center gap-2">
               {rec.reportFiles?.length > 0 && (

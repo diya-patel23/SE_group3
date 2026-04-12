@@ -23,6 +23,7 @@ const Register = () => {
     else if (form.password.length < 6) e.password = 'Minimum 6 characters';
     if (form.password !== form.confirmPassword) e.confirmPassword = 'Passwords do not match';
     if (!form.phone.trim()) e.phone = 'Phone is required';
+    else if (!/^\d{10}$/.test(form.phone)) e.phone = 'Phone number must be exactly 10 digits';
     if (!form.dob) e.dob = 'Date of birth is required';
     if (!form.gender) e.gender = 'Gender is required';
     setErrors(e);
@@ -137,7 +138,7 @@ const Register = () => {
               <label className="block text-sm font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] mb-1.5">{t('auth.phone')}</label>
               <div className="relative">
                 <FiPhone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-secondary)]" />
-                <input type="tel" value={form.phone} onChange={(e) => update('phone', e.target.value)} placeholder="+91" className={inputClass('phone')} />
+                <input type="tel" value={form.phone} onChange={(e) => { const val = e.target.value.replace(/\D/g, '').slice(0, 10); update('phone', val); }} placeholder="9876543210" maxLength={10} className={inputClass('phone')} />
               </div>
               {errors.phone && <p className="text-[var(--color-error)] text-xs mt-1">{errors.phone}</p>}
             </div>

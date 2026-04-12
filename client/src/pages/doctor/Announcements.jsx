@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import api from '../../services/api';
-import { FiImage, FiPaperclip, FiLink, FiMoreVertical, FiSearch } from 'react-icons/fi';
+import { FiImage, FiPaperclip, FiLink, FiTrash2, FiSearch } from 'react-icons/fi';
 
 const Announcements = () => {
   const { t } = useTranslation();
@@ -110,8 +110,8 @@ const Announcements = () => {
                     <p className="text-[10px] text-[var(--color-text-secondary)]">{new Date(ann.createdAt).toLocaleString('en-IN')}</p>
                   </div>
                 </div>
-                <button onClick={() => deleteAnnouncement(ann._id)} className="p-1 hover:bg-gray-100 dark:hover:bg-gray-800 rounded">
-                  <FiMoreVertical className="w-4 h-4 text-[var(--color-text-secondary)]" />
+                <button onClick={() => deleteAnnouncement(ann._id)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors">
+                  <FiTrash2 className="w-3.5 h-3.5" /> Delete
                 </button>
               </div>
               <p className="text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] whitespace-pre-wrap">{ann.message}</p>

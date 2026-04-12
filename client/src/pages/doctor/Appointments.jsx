@@ -237,6 +237,21 @@ const Appointments = () => {
 
   const addSlot = async () => {
     if (!slotForm.date || !slotForm.startTime || !slotForm.endTime) return;
+    // Prevent past date/time
+    const today = new Date();
+    const todayStr = today.toLocaleDateString('en-CA');
+    if (slotForm.date < todayStr) {
+      alert('Cannot add a slot for a past date.');
+      return;
+    }
+    if (slotForm.date === todayStr) {
+      const nowMinutes = today.getHours() * 60 + today.getMinutes();
+      const [startH, startM] = slotForm.startTime.split(':').map(Number);
+      if (startH * 60 + startM < nowMinutes) {
+        alert('Cannot add a slot for a past time today.');
+        return;
+      }
+    }
     try {
       await api.post('/doctor/slots', slotForm);
       setSlotForm({ date: '', startTime: '', endTime: '', fee: '' });
@@ -415,7 +430,7 @@ const Appointments = () => {
             <section className="card p-6">
               <h2 className="text-lg font-bold text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] mb-4">{t('doctor.addNewSlot')}</h2>
               <div className="flex flex-wrap items-end gap-3">
-                <div><label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">{t('doctor.date')}</label><input type="date" value={slotForm.date} onChange={e=>setSlotForm({...slotForm,date:e.target.value})} className={inputCls} /></div>
+                <div><label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">{t('doctor.date')}</label><input type="date" value={slotForm.date} onChange={e=>setSlotForm({...slotForm,date:e.target.value})} min={new Date().toLocaleDateString('en-CA')} className={inputCls} /></div>
                 <div><label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">{t('doctor.startTime')}</label><input type="time" value={slotForm.startTime} onChange={e=>setSlotForm({...slotForm,startTime:e.target.value})} className={inputCls} /></div>
                 <div><label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">{t('doctor.endTime')}</label><input type="time" value={slotForm.endTime} onChange={e=>setSlotForm({...slotForm,endTime:e.target.value})} className={inputCls} /></div>
                 <div><label className="block text-xs font-medium text-[var(--color-text-secondary)] mb-1">{t('doctor.fee')}</label><input type="number" value={slotForm.fee} onChange={e=>setSlotForm({...slotForm,fee:e.target.value})} placeholder="₹" className={inputCls + " w-24"} /></div>
