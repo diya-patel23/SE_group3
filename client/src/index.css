@@ -60,6 +60,16 @@ html.dark body {
   color: var(--color-dark-text-primary);
 }
 
+/* Hide number input arrows */
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type=number] {
+  -moz-appearance: textfield;
+}
+
 /* ============================================================
    SCROLLBAR STYLING
    ============================================================ */

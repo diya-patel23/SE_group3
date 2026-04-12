@@ -12,8 +12,8 @@ const CreateProfile = () => {
   const { setUserProfile, userProfile } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({
-    name: '', specialization: '', qualifications: '', experience: '',
-    clinicName: '', clinicAddress: '', consultationFee: '', bio: '',
+    name: '', specialization: '', qualifications: '', experience: '0',
+    clinicName: '', clinicAddress: '', consultationFee: '0', bio: '',
     availableDays: [], languagesSpoken: '',
   });
   const [photo, setPhoto] = useState(null);
@@ -41,7 +41,7 @@ const CreateProfile = () => {
     const errs = {};
     if (!form.name.trim()) errs.name = 'Required';
     if (!form.specialization.trim()) errs.specialization = 'Required';
-    if (!form.consultationFee) errs.consultationFee = 'Required';
+    if (form.consultationFee === '' || form.consultationFee === null || form.consultationFee === undefined) errs.consultationFee = 'Required';
     if (Object.keys(errs).length) { setErrors(errs); return; }
 
     setLoading(true);
@@ -96,9 +96,9 @@ const CreateProfile = () => {
             <Field label={t('auth.fullName')} value={form.name} onChange={(v) => setForm({...form, name: v})} error={errors.name} />
             <Field label={t('doctor.specialization')} value={form.specialization} onChange={(v) => setForm({...form, specialization: v})} error={errors.specialization} />
             <Field label={t('doctor.qualifications')} value={form.qualifications} onChange={(v) => setForm({...form, qualifications: v})} />
-            <Field label={t('doctor.experience')} value={form.experience} onChange={(v) => setForm({...form, experience: v})} type="number" />
+            <Field label={t('doctor.experience')} value={form.experience} onChange={(v) => setForm({...form, experience: Math.max(0, parseInt(v) || 0).toString()})} type="number" min="0" />
             <Field label={t('doctor.clinicName')} value={form.clinicName} onChange={(v) => setForm({...form, clinicName: v})} />
-            <Field label={t('doctor.consultationFee')} value={form.consultationFee} onChange={(v) => setForm({...form, consultationFee: v})} type="number" error={errors.consultationFee} placeholder="₹500" />
+            <Field label={t('doctor.consultationFee')} value={form.consultationFee} onChange={(v) => setForm({...form, consultationFee: Math.max(0, parseFloat(v) || 0).toString()})} type="number" min="0" error={errors.consultationFee} placeholder="0" />
           </div>
 
           <Field label={t('doctor.clinicAddress')} value={form.clinicAddress} onChange={(v) => setForm({...form, clinicAddress: v})} />
@@ -136,11 +136,13 @@ const CreateProfile = () => {
   );
 };
 
-const Field = ({ label, value, onChange, error, type = 'text', placeholder }) => (
+const Field = ({ label, value, onChange, error, type = 'text', placeholder, ...props }) => (
   <div>
     <label className="block text-sm font-medium text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] mb-1.5">{label}</label>
     <input
       type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+      autoComplete="off"
+      {...props}
       className={`w-full px-4 py-2.5 rounded-xl border ${error ? 'border-[var(--color-error)]' : 'border-[var(--color-border)] dark:border-[var(--color-dark-border)]'} bg-white dark:bg-[var(--color-dark-bg)] text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] placeholder-[var(--color-text-secondary)] outline-none focus:border-[var(--color-primary)] transition-all`}
     />
     {error && <p className="text-[var(--color-error)] text-xs mt-1">{error}</p>}

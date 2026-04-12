@@ -4,6 +4,8 @@ import DoctorProfile from '../models/DoctorProfile.js';
 import PatientProfile from '../models/PatientProfile.js';
 import User from '../models/User.js';
 import { uploadToCloudinary } from '../middleware/upload.js';
+import https from 'https';
+import http from 'http';
 
 // GET /api/chat/:participantId — fetch chat history between current user and participant
 export const getChatHistory = async (req, res) => {
@@ -36,6 +38,23 @@ export const uploadChatFile = async (req, res) => {
       return res.status(400).json({ error: 'No file provided' });
     }
 
+    // Server-side file type validation
+    const allowedMimeTypes = [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'image/jpeg',
+      'image/png',
+      'image/gif',
+      'image/webp'
+    ];
+
+    if (!allowedMimeTypes.includes(req.file.mimetype)) {
+      return res.status(400).json({ 
+        error: 'Invalid file type. Only PDF, Word documents, and images are allowed.' 
+      });
+    }
+
     const result = await uploadToCloudinary(req.file.buffer, {
       folder: 'chat_files',
       resource_type: 'auto',
@@ -59,6 +78,84 @@ export const uploadChatFile = async (req, res) => {
     res.status(500).json({ error: 'Failed to upload file' });
   }
 };
+
+// GET /api/chat/download — proxy download a file from Cloudinary (bypasses 401)
+export const downloadChatFile = async (req, res) => {
+  try {
+    const { url, filename } = req.query;
+    if (!url) return res.status(400).json({ error: 'No URL provided' });
+
+    // Only allow Cloudinary URLs for security
+    if (!url.includes('cloudinary.com')) {
+      return res.status(400).json({ error: 'Invalid URL' });
+    }
+
+    // Extract public_id and resource_type from URL to generate a signed URL
+    // Pattern: .../res.cloudinary.com/<cloud_name>/<res_type>/<type>/v<version>/<public_id>
+    const urlParts = url.split('/');
+    const uploadIndex = urlParts.indexOf('upload');
+    
+    let signedUrl = url;
+    if (uploadIndex !== -1 && uploadIndex > 0) {
+      const resourceType = urlParts[uploadIndex - 1]; // e.g. 'image', 'raw'
+      
+      // Public ID is everything after the version (v1234567) or after 'upload'
+      let publicIdWithExt = urlParts.slice(uploadIndex + 1).join('/');
+      // Remove version if present (starts with 'v' followed by digits)
+      if (publicIdWithExt.match(/^v\d+\//)) {
+        publicIdWithExt = publicIdWithExt.replace(/^v\d+\//, '');
+      }
+      
+      // Remove extension for public_id
+      const publicId = publicIdWithExt.replace(/\.[^/.]+$/, '');
+
+      // Generate signed URL
+      signedUrl = cloudinary.url(publicId, {
+        sign_url: true,
+        resource_type: resourceType,
+        secure: true
+      });
+    }
+
+    const safeFilename = (filename || 'download').replace(/[^a-zA-Z0-9._\-]/g, '_');
+
+    const downloadWithRedirect = (targetUrl, depth = 0) => {
+      if (depth > 5) return res.status(500).json({ error: 'Too many redirects' });
+      
+      const protocol = targetUrl.startsWith('https') ? https : http;
+      protocol.get(targetUrl, (fileStream) => {
+        // Handle Redirects (301, 302, 307, 308)
+        if ([301, 302, 307, 308].includes(fileStream.statusCode) && fileStream.headers.location) {
+          return downloadWithRedirect(fileStream.headers.location, depth + 1);
+        }
+
+        if (fileStream.statusCode === 401 || fileStream.statusCode === 403) {
+          return res.status(403).json({ error: 'File access denied' });
+        }
+
+        if (fileStream.statusCode >= 400) {
+          return res.status(fileStream.statusCode).json({ error: `Cloudinary returned error: ${fileStream.statusCode}` });
+        }
+
+        res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+        res.setHeader('Content-Type', fileStream.headers['content-type'] || 'application/octet-stream');
+        if (fileStream.headers['content-length']) {
+          res.setHeader('Content-Length', fileStream.headers['content-length']);
+        }
+        fileStream.pipe(res);
+      }).on('error', (err) => {
+        console.error('Proxy download error:', err);
+        res.status(500).json({ error: 'Failed to download file' });
+      });
+    };
+
+    downloadWithRedirect(signedUrl);
+  } catch (error) {
+    console.error('Download proxy error:', error);
+    res.status(500).json({ error: 'Failed to download file' });
+  }
+};
+
 
 // GET /api/chat/patients — get patients with active chat access (for doctor sidebar)
 export const getChatPatients = async (req, res) => {

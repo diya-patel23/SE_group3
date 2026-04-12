@@ -1,7 +1,7 @@
 import express from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
-import { getChatHistory, uploadChatFile, getChatPatients, getChatEligibility } from '../controllers/chatController.js';
+import { getChatHistory, uploadChatFile, getChatPatients, getChatEligibility, downloadChatFile } from '../controllers/chatController.js';
 
 const router = express.Router();
 
@@ -13,6 +13,9 @@ router.get('/patients', getChatPatients);
 
 // Chat eligibility check (for patient)
 router.get('/eligibility', getChatEligibility);
+
+// File download proxy — must be before /:participantId
+router.get('/download', downloadChatFile);
 
 // Chat history
 router.get('/:participantId', getChatHistory);

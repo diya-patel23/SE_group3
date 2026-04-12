@@ -11,6 +11,8 @@ const fileFilter = (req, file, cb) => {
     'image/png',
     'image/webp',
     'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   ];
   if (allowedTypes.includes(file.mimetype)) {
     cb(null, true);
@@ -33,6 +35,7 @@ const uploadToCloudinary = (buffer, options = {}) => {
         folder: options.folder || 'clinic_management',
         resource_type: options.resource_type || 'auto',
         type: 'upload',
+        access_mode: 'public',
         ...options,
       },
       (error, result) => {

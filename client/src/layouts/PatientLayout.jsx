@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { HeartPlus, UserCircle, Camera, User, LogOut, Sun, Moon, Globe, ChevronDown } from "lucide-react";
-import { FiBell, FiSettings, FiHome, FiFileText, FiCalendar, FiVideo, FiClock, FiEdit } from 'react-icons/fi';
+import { FiBell, FiSettings, FiHome, FiFileText, FiCalendar, FiVideo, FiClock, FiEdit, FiMessageCircle } from 'react-icons/fi';
 import api from '../services/api';
 
 const PatientLayout = ({ children }) => {
@@ -48,6 +48,7 @@ const DesktopLayout = ({ doctor, children }) => {
   const tabs = [
     { to: '/patient/dashboard', label: t('patient.dashboard') },
     { to: '/patient/records', label: t('patient.myRecords') },
+    { to: '/patient/chat', label: t('patient.chat') },
   ];
 
   // Fetch confirmed video appointments
@@ -73,24 +74,33 @@ const DesktopLayout = ({ doctor, children }) => {
     return () => clearInterval(interval);
   }, []);
 
-  // Check if current time is within the appointment window
-  const isCallJoinable = (apt) => {
+  // Check call status: 'joinable', 'upcoming', or 'ended'
+  const getCallStatus = (apt) => {
     const now = new Date();
     const aptDate = new Date(apt.date);
-    if (now.toDateString() !== aptDate.toDateString()) return false;
-    const timeParts = apt.time?.split(' - ') || [];
-    if (timeParts.length === 0) return false;
-    const [startH, startM] = timeParts[0].split(':').map(Number);
-    const startMinutes = startH * 60 + startM - 15;
-    let endMinutes;
-    if (timeParts[1]) {
-      const [endH, endM] = timeParts[1].split(':').map(Number);
-      endMinutes = endH * 60 + endM + 15;
-    } else {
-      endMinutes = startH * 60 + startM + 45;
+    
+    // If not today, it's either upcoming or already filtered out
+    if (now.toDateString() !== aptDate.toDateString()) {
+      return aptDate > now ? 'upcoming' : 'ended';
     }
+
+    const timeParts = apt.time?.split(' - ') || [];
+    if (timeParts.length < 2) return 'upcoming';
+
+    const [startH, startM] = timeParts[0].split(':').map(Number);
+    const [endH, endM] = timeParts[1].split(':').map(Number);
+    
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
-    return nowMinutes >= startMinutes && nowMinutes <= endMinutes;
+    const startMinutes = startH * 60 + startM;
+    const endMinutes = endH * 60 + endM;
+
+    // Joinable from 15 mins before to 15 mins after
+    if (nowMinutes >= startMinutes - 15 && nowMinutes <= endMinutes + 15) {
+      return 'joinable';
+    }
+    
+    if (nowMinutes < startMinutes - 15) return 'upcoming';
+    return 'ended';
   };
 
   const handlePhotoUpload = async (e) => {
@@ -198,10 +208,10 @@ const DesktopLayout = ({ doctor, children }) => {
               </h4>
               <div className="space-y-2">
                 {videoApts.map(apt => {
-                  const joinable = isCallJoinable(apt);
+                  const status = getCallStatus(apt);
                   return (
                     <div key={apt._id} className={`p-2.5 rounded-lg border transition-all ${
-                      joinable
+                      status === 'joinable'
                         ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)]/40 dark:bg-[var(--color-dark-primary-light)]'
                         : 'border-[var(--color-border)] dark:border-[var(--color-dark-border)]'
                     }`}>
@@ -212,16 +222,20 @@ const DesktopLayout = ({ doctor, children }) => {
                         <FiClock className="w-3 h-3" />
                         {new Date(apt.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} · {apt.time}
                       </p>
-                      {joinable ? (
+                      {status === 'joinable' ? (
                         <button
                           onClick={() => navigate(`/video-call/${apt._id}`)}
                           className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-[var(--color-primary)] text-white text-[11px] font-medium hover:bg-[var(--color-primary-dark)] transition-all shadow-sm animate-pulse"
                         >
                           <FiVideo className="w-3.5 h-3.5" /> Join Now
                         </button>
-                      ) : (
+                      ) : status === 'upcoming' ? (
                         <span className="flex items-center justify-center gap-1 text-[10px] text-[var(--color-text-secondary)] bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] px-2 py-1 rounded-lg">
                           <FiClock className="w-3 h-3" /> Upcoming
+                        </span>
+                      ) : (
+                        <span className="flex items-center justify-center gap-1 text-[10px] text-gray-400 bg-gray-50 dark:bg-gray-800/50 px-2 py-1 rounded-lg opacity-60">
+                          <FiClock className="w-3 h-3" /> Ended
                         </span>
                       )}
                     </div>
@@ -230,7 +244,6 @@ const DesktopLayout = ({ doctor, children }) => {
               </div>
             </div>
           )}
-
         </div>
 
         {/* Sidebar Footer Sections */}
@@ -373,6 +386,7 @@ const MobileLayout = ({ doctor, children }) => {
   const bottomNav = [
     { to: '/patient/dashboard', icon: FiHome, label: t('patient.dashboard') },
     { to: '/patient/records', icon: FiFileText, label: t('patient.myRecords') },
+    { to: '/patient/chat', icon: FiMessageCircle, label: t('patient.chat') },
     { to: '/patient/appointments/history', icon: FiCalendar, label: t('patient.calendar') },
     { to: '/patient/profile', icon: FiUser, label: t('patient.profile') },
   ];

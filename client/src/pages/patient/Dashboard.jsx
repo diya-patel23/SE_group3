@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
-import { FiVolume2, FiClock, FiVideo, FiMapPin, FiLock, FiCheck, FiX, FiUser } from 'react-icons/fi';
+import { FiVolume2, FiClock, FiVideo, FiMapPin, FiLock, FiCheck, FiX, FiUser, FiMessageCircle } from 'react-icons/fi';
 
 const Dashboard = () => {
   const { t } = useTranslation();
@@ -206,24 +206,6 @@ const Dashboard = () => {
           {t('patient.confirmAndPay')}
         </button>
         <p className="text-center text-xs text-[var(--color-text-secondary)] mt-2">{t('patient.secureTransaction')}</p>
-      </section>
-
-      {/* CHAT */}
-      <section className="card p-5">
-        {!hasConfirmedApt ? (
-          <div className="flex flex-col items-center py-8 text-center border-2 border-dashed border-[var(--color-border)] dark:border-[var(--color-dark-border)] rounded-xl">
-            <FiLock className="w-8 h-8 text-[var(--color-text-secondary)] mb-2" />
-            <h3 className="font-semibold text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]">{t('patient.chatLocked')}</h3>
-            <p className="text-sm text-[var(--color-text-secondary)] mt-1">{t('patient.chatLockedMessage')}</p>
-            <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="mt-3 px-4 py-2 rounded-lg bg-[var(--color-primary)] text-white text-sm">{t('patient.checkAvailability')}</button>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center py-8 text-center border-2 border-dashed border-[var(--color-primary)] rounded-xl bg-[var(--color-primary-light)]/20">
-            {/* TODO: Integrate chat SDK here */}
-            <p className="text-sm text-[var(--color-primary)] font-medium">Chat Available — Integration Coming Soon</p>
-            <button onClick={() => navigate('/patient/chat')} className="mt-3 px-4 py-2 rounded-lg bg-[var(--color-primary)] text-white text-sm">{t('patient.startChat')}</button>
-          </div>
-        )}
       </section>
 
       {/* PAYMENT MODAL */}

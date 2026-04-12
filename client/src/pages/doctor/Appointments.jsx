@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import socket, { connectSocket, getChatRoomId } from '../../services/socket';
-import { FiPlus, FiCheck, FiX, FiChevronLeft, FiChevronRight, FiSend, FiPaperclip, FiMessageCircle, FiCheckCircle, FiClock, FiVideo } from 'react-icons/fi';
+import { FiPlus, FiCheck, FiX, FiChevronLeft, FiChevronRight, FiSend, FiPaperclip, FiMessageCircle, FiCheckCircle, FiClock, FiVideo, FiDownload, FiFileText, FiUser } from 'react-icons/fi';
 
 const Appointments = () => {
   const { t } = useTranslation();
@@ -23,6 +23,9 @@ const Appointments = () => {
   const [newMessage, setNewMessage] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [onlineStatus, setOnlineStatus] = useState(false);
+  const [showPatientList, setShowPatientList] = useState(true);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [isUploading, setIsUploading] = useState(false);
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -61,6 +64,7 @@ const Appointments = () => {
     const roomId = getChatRoomId(currentUserId, patientUserId);
     loadChat(selectedChatPatient);
     socket.emit('join_room', roomId);
+    socket.emit('check_online', patientUserId);
 
     const handleMessage = (msg) => {
       setChatMessages(prev => {
@@ -122,44 +126,38 @@ const Appointments = () => {
         const aptDate = new Date(a.date);
         // Future date — always show
         if (aptDate.toDateString() !== now.toDateString()) return aptDate > now;
-        // Same day — check if the time window has passed
-        const timeParts = a.time?.split(' - ') || [];
-        if (timeParts.length === 0) return false;
-        let endMinutes;
-        if (timeParts[1]) {
-          const [endH, endM] = timeParts[1].split(':').map(Number);
-          endMinutes = endH * 60 + endM + 15; // 15 min buffer after end
-        } else {
-          const [startH, startM] = timeParts[0].split(':').map(Number);
-          endMinutes = startH * 60 + startM + 45; // default 30 min + 15 buffer
-        }
-        const nowMinutes = now.getHours() * 60 + now.getMinutes();
-        return nowMinutes <= endMinutes;
+        // Same day — keep them all so we can show 'Ended' vs 'Upcoming'
+        return true;
       });
       setConfirmedVideoApts(activeVideoApts);
     } catch (err) { console.error(err); }
   };
 
-  // Check if current time is within the appointment window (15 min before start through end)
-  const isCallJoinable = (apt) => {
+  // Check call status: 'joinable', 'upcoming', or 'ended'
+  const getCallStatus = (apt) => {
     const now = new Date();
     const aptDate = new Date(apt.date);
-    // Check if same day
-    if (now.toDateString() !== aptDate.toDateString()) return false;
-    // Parse time range like "09:00 - 09:30" or "09:00"
-    const timeParts = apt.time?.split(' - ') || [];
-    if (timeParts.length === 0) return false;
-    const [startH, startM] = timeParts[0].split(':').map(Number);
-    const startMinutes = startH * 60 + startM - 15; // 15 min buffer before
-    let endMinutes;
-    if (timeParts[1]) {
-      const [endH, endM] = timeParts[1].split(':').map(Number);
-      endMinutes = endH * 60 + endM + 15; // 15 min buffer after
-    } else {
-      endMinutes = startH * 60 + startM + 45; // default 30 min + 15 buffer
+    
+    if (now.toDateString() !== aptDate.toDateString()) {
+      return aptDate > now ? 'upcoming' : 'ended';
     }
+
+    const timeParts = apt.time?.split(' - ') || [];
+    if (timeParts.length < 2) return 'upcoming';
+
+    const [startH, startM] = timeParts[0].split(':').map(Number);
+    const [endH, endM] = timeParts[1].split(':').map(Number);
+    
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
-    return nowMinutes >= startMinutes && nowMinutes <= endMinutes;
+    const startMinutes = startH * 60 + startM;
+    const endMinutes = endH * 60 + endM;
+
+    if (nowMinutes >= startMinutes - 15 && nowMinutes <= endMinutes + 15) {
+      return 'joinable';
+    }
+    
+    if (nowMinutes < startMinutes - 15) return 'upcoming';
+    return 'ended';
   };
 
   const fetchChatPatients = async () => {
@@ -215,12 +213,27 @@ const Appointments = () => {
   const handleFileUpload = async (e) => {
     const file = e.target.files[0];
     if (!file || !selectedChatPatient?.userId) return;
+
+    // Reset input so the same file can be re-uploaded if needed
+    e.target.value = '';
+
+    const isImage = file.type.startsWith('image/');
     const formData = new FormData();
     formData.append('file', file);
+
+    setIsUploading(true);
+    setUploadProgress(0);
+
     try {
-      const { data } = await api.post('/chat/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+      const { data } = await api.post('/chat/upload', formData, { 
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (progressEvent) => {
+          const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+          setUploadProgress(percentCompleted);
+        }
+      });
+
       const roomId = getChatRoomId(currentUserId, selectedChatPatient.userId);
-      const isImage = file.type.startsWith('image/');
       socket.emit('send_message', {
         roomId,
         senderId: currentUserId,
@@ -232,7 +245,37 @@ const Appointments = () => {
         fileSize: data.fileSize,
         participantIds: [currentUserId, selectedChatPatient.userId],
       });
-    } catch (err) { console.error(err); }
+    } catch (err) { 
+      console.error(err);
+      alert('Failed to upload file. Please try again.');
+    } finally {
+      setIsUploading(false);
+      setUploadProgress(0);
+    }
+  };
+
+  const handleDownload = async (url, fileName) => {
+    if (!url) return;
+    try {
+      // Use our backend proxy to fetch the file — avoids Cloudinary 401 errors
+      const response = await api.get('/chat/download', {
+        params: { url, filename: fileName },
+        responseType: 'blob',
+      });
+      const blobUrl = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = fileName || 'download';
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      console.error('Download error:', err);
+      // Fallback: open in new tab
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
   };
 
   const addSlot = async () => {
@@ -280,11 +323,20 @@ const Appointments = () => {
   const inputCls = "px-3 py-2 rounded-lg border border-[var(--color-border)] dark:border-[var(--color-dark-border)] bg-white dark:bg-[var(--color-dark-bg)] text-sm text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)] outline-none";
 
   return (
-    <div className="flex gap-6">
+    <div className="flex gap-6 relative">
+      {/* Exterior Toggle Button */}
+      <button
+        onClick={() => setShowPatientList(!showPatientList)}
+        className={`${showPatientList ? 'lg:flex' : 'flex'} absolute z-30 top-4 transition-all duration-300 items-center justify-center w-6 h-12 bg-white dark:bg-[var(--color-dark-card)] border border-[var(--color-border)] dark:border-[var(--color-dark-border)] rounded-r-lg shadow-sm hover:bg-gray-50 dark:hover:bg-gray-800 text-[var(--color-text-secondary)]`}
+        style={{ left: showPatientList ? '260px' : '0' }}
+        title={showPatientList ? 'Hide List' : 'Show List'}
+      >
+        {showPatientList ? <FiChevronLeft className="w-4 h-4" /> : <FiChevronRight className="w-4 h-4" />}
+      </button>
       {/* Chat sidebar — patient names only */}
-      <aside className="hidden lg:flex w-[260px] flex-shrink-0 card flex-col overflow-hidden" style={{ maxHeight: 'calc(100vh - 120px)' }}>
+      <aside className={`${showPatientList ? 'lg:flex w-[260px]' : 'w-0 overflow-hidden'} hidden flex-shrink-0 card flex-col transition-all duration-300`} style={{ maxHeight: 'calc(100vh - 120px)' }}>
         <div className="p-4 border-b border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
-          <h3 className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider">{t('doctor.patientDMs') || 'Patient DMs'}</h3>
+          <h3 className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider truncate">{t('doctor.patientDMs') || 'Patient DMs'}</h3>
         </div>
         <div className="flex-1 overflow-y-auto">
           {chatPatients.length === 0 ? (
@@ -323,7 +375,7 @@ const Appointments = () => {
           /* Chat window takes over the main area */
           <section className="card overflow-hidden flex flex-col" style={{ height: 'calc(100vh - 120px)' }}>
             {/* Chat Header */}
-            <div className="p-4 border-b border-[var(--color-border)] dark:border-[var(--color-dark-border)] flex items-center justify-between">
+            <div className="p-4 border-b border-[var(--color-border)] dark:border-[var(--color-dark-border)] flex items-center justify-between bg-white dark:bg-[var(--color-dark-card)]">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-[var(--color-primary)] flex items-center justify-center text-white font-bold">
                   {selectedChatPatient.photo
@@ -353,35 +405,76 @@ const Appointments = () => {
                 chatMessages.map((msg, i) => {
                   const isMine = msg.senderId === currentUserId;
                   return (
-                    <div key={msg._id || i} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
-                      <div className={`max-w-[70%] px-4 py-2.5 rounded-2xl ${
-                        isMine
-                          ? 'bg-[var(--color-primary)] text-white rounded-br-md'
-                          : 'bg-white dark:bg-[var(--color-dark-card)] border border-[var(--color-border)] dark:border-[var(--color-dark-border)] rounded-bl-md'
-                      }`}>
-                        {msg.messageType === 'image' && msg.fileUrl && (
-                          <img src={msg.fileUrl} alt="Shared" className="rounded-lg max-w-full mb-1 max-h-48 object-cover" />
-                        )}
-                        {msg.messageType === 'file' && msg.fileUrl && (
-                          <a href={msg.fileUrl} target="_blank" rel="noopener noreferrer"
-                            className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg mb-1 ${isMine ? 'bg-white/20' : 'bg-gray-50 dark:bg-gray-800'}`}>
-                            <FiPaperclip className="w-4 h-4" />
-                            <span className="truncate">{msg.fileName || 'File'}</span>
-                            {msg.fileSize && <span className="text-[10px] opacity-70">({msg.fileSize})</span>}
-                          </a>
-                        )}
-                        {msg.content && <p className="text-sm whitespace-pre-wrap">{msg.content}</p>}
-                        <div className={`flex items-center gap-1 mt-1 ${isMine ? 'justify-end' : ''}`}>
-                          <span className={`text-[10px] ${isMine ? 'text-white/60' : 'text-[var(--color-text-secondary)]'}`}>
-                            {formatTime(msg.timestamp)}
-                          </span>
-                          {isMine && (
-                            msg.read
-                              ? <FiCheckCircle className="w-3 h-3 text-white/80" />
-                              : <FiCheck className="w-3 h-3 text-white/60" />
-                          )}
+                    <div key={msg._id || i} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+                      {/* File: card style */}
+                      {msg.messageType === 'file' && msg.fileUrl ? (
+                        <div className="max-w-[75%]">
+                          <div
+                            className={`flex items-center gap-3 px-3 py-3 rounded-2xl border shadow-sm cursor-pointer transition-all hover:shadow-md ${
+                              isMine
+                                ? 'bg-[var(--color-primary)] border-[var(--color-primary)] rounded-br-md'
+                                : 'bg-white dark:bg-[var(--color-dark-card)] border-[var(--color-border)] dark:border-[var(--color-dark-border)] rounded-bl-md'
+                            }`}
+                            onClick={() => handleDownload(msg.fileUrl, msg.fileName)}
+                          >
+                            <div className={`w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 ${isMine ? 'bg-white/20' : 'bg-[var(--color-primary)]'}`}>
+                              <FiFileText className="w-5 h-5 text-white" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className={`text-sm font-semibold truncate leading-tight ${isMine ? 'text-white' : 'text-[var(--color-text-primary)] dark:text-[var(--color-dark-text-primary)]'}`}>
+                                {msg.fileName || 'File'}
+                              </p>
+                              {msg.fileSize && (
+                                <p className={`text-xs mt-0.5 ${isMine ? 'text-white/75' : 'text-[var(--color-text-secondary)]'}`}>
+                                  {msg.fileSize}
+                                </p>
+                              )}
+                            </div>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleDownload(msg.fileUrl, msg.fileName); }}
+                              className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 transition-all ${
+                                isMine
+                                  ? 'bg-white/20 hover:bg-white/40 text-white'
+                                  : 'bg-[var(--color-primary)] hover:opacity-80 text-white shadow-sm'
+                              }`}
+                              title="Download"
+                            >
+                              <FiDownload className="w-4 h-4" />
+                            </button>
+                          </div>
+                          <div className={`flex items-center gap-1 mt-1 px-1 ${isMine ? 'justify-end' : 'justify-start'}`}>
+                            <span className="text-[10px] text-[var(--color-text-secondary)]">
+                              {formatTime(msg.createdAt || msg.timestamp)}
+                            </span>
+                            {isMine && (
+                              msg.read
+                                ? <FiCheckCircle className="w-3 h-3 text-[var(--color-primary)]" />
+                                : <FiCheck className="w-3 h-3 text-[var(--color-text-secondary)]" />
+                            )}
+                          </div>
                         </div>
-                      </div>
+                      ) : (
+                        <div className={`max-w-[70%] px-4 py-2.5 rounded-2xl ${
+                          isMine
+                            ? 'bg-[var(--color-primary)] text-white rounded-br-md'
+                            : 'bg-white dark:bg-[var(--color-dark-card)] border border-[var(--color-border)] dark:border-[var(--color-dark-border)] rounded-bl-md'
+                        }`}>
+                          {msg.messageType === 'image' && msg.fileUrl && (
+                            <img src={msg.fileUrl} alt="Shared" className="rounded-lg max-w-full mb-1 max-h-48 object-cover" />
+                          )}
+                          {msg.content && <p className="text-sm whitespace-pre-wrap">{msg.content}</p>}
+                          <div className={`flex items-center gap-1 mt-1 ${isMine ? 'justify-end' : ''}`}>
+                            <span className={`text-[10px] ${isMine ? 'text-white/60' : 'text-[var(--color-text-secondary)]'}`}>
+                              {formatTime(msg.createdAt || msg.timestamp)}
+                            </span>
+                            {isMine && (
+                              msg.read
+                                ? <FiCheckCircle className="w-3 h-3 text-white/80" />
+                                : <FiCheck className="w-3 h-3 text-white/60" />
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -401,7 +494,17 @@ const Appointments = () => {
             </div>
 
             {/* Input */}
-            <div className="p-4 border-t border-[var(--color-border)] dark:border-[var(--color-dark-border)]">
+            <div className="p-4 border-t border-[var(--color-border)] dark:border-[var(--color-dark-border)] relative">
+              {/* Progress Bar */}
+              {isUploading && (
+                <div className="absolute top-0 left-0 w-full h-1 bg-gray-100 dark:bg-gray-800">
+                  <div 
+                    className="h-full bg-[var(--color-primary)] transition-all duration-300"
+                    style={{ width: `${uploadProgress}%` }}
+                  />
+                </div>
+              )}
+              
               <div className="flex items-center gap-2">
                 <input type="file" ref={fileInputRef} onChange={handleFileUpload} className="hidden" accept="image/*,.pdf,.doc,.docx" />
                 <button onClick={() => fileInputRef.current?.click()}
@@ -473,10 +576,10 @@ const Appointments = () => {
                 </h2>
                 <div className="space-y-3">
                   {confirmedVideoApts.map(apt => {
-                    const joinable = isCallJoinable(apt);
+                    const status = getCallStatus(apt);
                     return (
                       <div key={apt._id} className={`flex items-center justify-between p-4 rounded-xl border transition-all ${
-                        joinable
+                        status === 'joinable'
                           ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)]/30 dark:bg-[var(--color-dark-primary-light)]'
                           : 'border-[var(--color-border)] dark:border-[var(--color-dark-border)]'
                       }`}>
@@ -489,18 +592,26 @@ const Appointments = () => {
                             <p className="text-xs text-[var(--color-text-secondary)]">{new Date(apt.date).toLocaleDateString('en-IN')} · {apt.time}</p>
                           </div>
                         </div>
-                        {joinable ? (
-                          <button
-                            onClick={() => navigate(`/video-call/${apt._id}`)}
-                            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--color-primary)] text-white text-sm font-medium hover:bg-[var(--color-primary-dark)] transition-all shadow-md animate-pulse"
-                          >
-                            <FiVideo className="w-4 h-4" /> Join Call
-                          </button>
-                        ) : (
-                          <span className="flex items-center gap-1.5 text-xs text-[var(--color-text-secondary)] bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] px-3 py-1.5 rounded-lg">
-                            <FiClock className="w-3.5 h-3.5" /> Scheduled
-                          </span>
-                        )}
+                        {(() => {
+                          if (status === 'joinable') return (
+                            <button
+                              onClick={() => navigate(`/video-call/${apt._id}`)}
+                              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--color-primary)] text-white text-sm font-medium hover:bg-[var(--color-primary-dark)] transition-all shadow-md animate-pulse"
+                            >
+                              <FiVideo className="w-4 h-4" /> Join Call
+                            </button>
+                          );
+                          if (status === 'upcoming') return (
+                            <span className="flex items-center gap-1.5 text-xs text-[var(--color-text-secondary)] bg-[var(--color-bg)] dark:bg-[var(--color-dark-bg)] px-3 py-1.5 rounded-lg">
+                              <FiClock className="w-3.5 h-3.5" /> Scheduled
+                            </span>
+                          );
+                          return (
+                            <span className="flex items-center gap-1.5 text-xs text-gray-400 bg-gray-50 dark:bg-gray-800/50 px-3 py-1.5 rounded-lg opacity-60">
+                              <FiClock className="w-3.5 h-3.5" /> Ended
+                            </span>
+                          );
+                        })()}
                       </div>
                     );
                   })}

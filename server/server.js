@@ -131,6 +131,12 @@ io.on('connection', (socket) => {
     socket.to(roomId).emit('stop_typing', { userId });
   });
 
+  // Check online status of a specific user
+  socket.on('check_online', (targetUserId) => {
+    const isOnline = onlineUsers.has(targetUserId);
+    socket.emit('online_status', { userId: targetUserId, online: isOnline });
+  });
+
   // Mark messages as read
   socket.on('mark_read', async ({ participantIds, readerId }) => {
     try {

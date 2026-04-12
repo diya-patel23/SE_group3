@@ -46,10 +46,10 @@ export const createProfile = async (req, res) => {
       photo: photoUrl,
       specialization,
       qualifications,
-      experience: parseInt(experience) || 0,
+      experience: Math.max(0, parseInt(experience) || 0),
       clinicName,
       clinicAddress,
-      consultationFee: parseFloat(consultationFee) || 0,
+      consultationFee: Math.max(0, parseFloat(consultationFee) || 0),
       bio,
       availableDays: Object.keys(req.body).includes('availableDays') ? JSON.parse(availableDays || '[]') : [],
       languagesSpoken: Object.keys(req.body).includes('languagesSpoken') ? JSON.parse(languagesSpoken || '[]') : [],
@@ -85,8 +85,10 @@ export const updateProfile = async (req, res) => {
     if (updates.languagesSpoken && typeof updates.languagesSpoken === 'string') {
       updates.languagesSpoken = JSON.parse(updates.languagesSpoken);
     }
-    if (updates.consultationFee) updates.consultationFee = parseFloat(updates.consultationFee);
-    if (updates.experience) updates.experience = parseInt(updates.experience);
+      updates.consultationFee = Math.max(0, parseFloat(updates.consultationFee) || 0);
+    if (updates.experience !== undefined && updates.experience !== '') {
+      updates.experience = Math.max(0, parseInt(updates.experience));
+    }
 
     // Sanitize and fallback name
     if (!updates.name || updates.name.trim() === '') {
@@ -143,7 +145,7 @@ export const createSlot = async (req, res) => {
       date: new Date(date),
       startTime,
       endTime,
-      fee: parseFloat(fee) || profile.consultationFee,
+      fee: (fee !== undefined && fee !== '') ? Math.max(0, parseFloat(fee)) : profile.consultationFee,
     });
 
     res.status(201).json({ slot });

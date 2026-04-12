@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
-import { Camera, Copy, RefreshCw, User, Briefcase, GraduationCap, MapPin, DollarSign, FileText, Calendar, Languages } from 'lucide-react';
+import { Camera, Copy, RefreshCw, User, Briefcase, GraduationCap, MapPin, IndianRupee, FileText, Calendar, Languages } from 'lucide-react';
 
 const Profile = () => {
   const { t } = useTranslation();
@@ -24,7 +24,7 @@ const Profile = () => {
         experience: p.experience || '',
         clinicName: p.clinicName || '',
         clinicAddress: p.clinicAddress || '',
-        consultationFee: p.consultationFee || '',
+        consultationFee: p.consultationFee ?? '',
         bio: p.bio || '',
         availableDays: p.availableDays || [],
         languagesSpoken: (p.languagesSpoken || []).join(', ')
@@ -130,15 +130,25 @@ const Profile = () => {
               ['qualifications', 'Degrees', GraduationCap],
               ['experience', 'Years Experience', Calendar, 'number'],
               ['clinicName', 'Clinic Name', Briefcase],
-              ['consultationFee', 'Consultation Fee (₹)', DollarSign, 'number']
+              ['consultationFee', 'Consultation Fee (₹)', IndianRupee, 'number']
             ].map(([k, l, Icon, type]) => (
               <div key={k}>
                 <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 mb-2 uppercase tracking-widest">{l}</label>
                 <div className="relative">
                   <input
                     type={type || 'text'}
-                    value={form[k] || ''}
-                    onChange={(e) => setForm({...form, [k]: e.target.value})}
+                    autoComplete="off"
+                    value={form[k] ?? ''}
+                    min={type === 'number' ? "0" : undefined}
+                    onChange={(e) => {
+                      let val = e.target.value;
+                      if (type === 'number') {
+                        // Allow empty string while typing, but parse to number for storage
+                        // The Math.max check happens on the server or on blur/submit
+                        // But here we just keep it as is to allow typing
+                      }
+                      setForm({...form, [k]: val});
+                    }}
                     className="w-full px-6 py-4 rounded-2xl border border-[#e5e7eb] dark:border-[#334155] bg-white dark:bg-[#0f172a] text-[#1f2937] dark:text-white outline-none focus:border-[#2563eb] focus:ring-4 focus:ring-blue-100 dark:focus:ring-blue-900/20 transition-all text-lg"
                   />
                   <Icon className="absolute right-6 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
@@ -153,7 +163,8 @@ const Profile = () => {
               <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 mb-2 uppercase tracking-widest">Clinic Address</label>
               <div className="relative">
                 <input
-                  value={form.clinicAddress || ''}
+                  autoComplete="off"
+                  value={form.clinicAddress ?? ''}
                   onChange={(e) => setForm({...form, clinicAddress: e.target.value})}
                   className="w-full px-6 py-4 rounded-2xl border border-[#e5e7eb] dark:border-[#334155] bg-white dark:bg-[#0f172a] text-[#1f2937] dark:text-white outline-none focus:border-[#2563eb] transition-all text-lg"
                 />
@@ -165,7 +176,7 @@ const Profile = () => {
               <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 mb-2 uppercase tracking-widest">About / Bio</label>
               <div className="relative">
                 <textarea
-                  value={form.bio || ''}
+                  value={form.bio ?? ''}
                   onChange={(e) => setForm({...form, bio: e.target.value})}
                   rows={4}
                   className="w-full px-6 py-4 rounded-2xl border border-[#e5e7eb] dark:border-[#334155] bg-white dark:bg-[#0f172a] text-[#1f2937] dark:text-white outline-none focus:border-[#2563eb] transition-all text-lg resize-none"
@@ -198,7 +209,7 @@ const Profile = () => {
               <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 mb-2 uppercase tracking-widest">Languages Spoken</label>
               <div className="relative">
                 <input
-                  value={form.languagesSpoken || ''}
+                  value={form.languagesSpoken ?? ''}
                   onChange={(e) => setForm({...form, languagesSpoken: e.target.value})}
                   placeholder="English, Hindi"
                   className="w-full px-6 py-4 rounded-2xl border border-[#e5e7eb] dark:border-[#334155] bg-white dark:bg-[#0f172a] text-[#1f2937] dark:text-white outline-none focus:border-[#2563eb] transition-all text-lg"

@@ -14,47 +14,61 @@ const VideoCall = () => {
   const userID = userProfile?._id || `user_${Date.now()}`;
 
   useEffect(() => {
+    // Prevent multiple initializations
     if (!containerRef.current || zpRef.current) return;
 
-    // ZegoCloud credentials — get yours free at https://console.zegocloud.com
-    // Replace with your own AppID and ServerSecret
-    const appID = parseInt(import.meta.env.VITE_ZEGO_APP_ID) || 0;
-    const serverSecret = import.meta.env.VITE_ZEGO_SERVER_SECRET || '';
+    // Small delay to ensure the container is fully rendered and attached to DOM
+    // This helps avoid the "createSpan of null" error in Zego SDK
+    const timer = setTimeout(async () => {
+      try {
+        if (!containerRef.current) return;
 
-    if (!appID || !serverSecret) {
-      console.error('ZegoCloud credentials not configured. Set VITE_ZEGO_APP_ID and VITE_ZEGO_SERVER_SECRET in .env');
-      return;
-    }
+        const appID = parseInt(import.meta.env.VITE_ZEGO_APP_ID) || 0;
+        const serverSecret = import.meta.env.VITE_ZEGO_SERVER_SECRET || '';
 
-    const kitToken = ZegoUIKitPrebuilt.generateKitTokenForTest(
-      appID,
-      serverSecret,
-      roomId,
-      userID,
-      userName
-    );
+        if (!appID || !serverSecret) {
+          console.error('ZegoCloud credentials not configured.');
+          return;
+        }
 
-    const zp = ZegoUIKitPrebuilt.create(kitToken);
-    zpRef.current = zp;
+        const kitToken = ZegoUIKitPrebuilt.generateKitTokenForTest(
+          appID,
+          serverSecret,
+          roomId,
+          userID,
+          userName
+        );
 
-    zp.joinRoom({
-      container: containerRef.current,
-      scenario: {
-        mode: ZegoUIKitPrebuilt.OneONoneCall,
-      },
-      showPreJoinView: true,
-      turnOnMicrophoneWhenJoining: true,
-      turnOnCameraWhenJoining: true,
-      showScreenSharingButton: true,
-      showRoomTimer: true,
-      onLeaveRoom: () => {
-        navigate(-1);
-      },
-    });
+        const zp = ZegoUIKitPrebuilt.create(kitToken);
+        zpRef.current = zp;
+
+        zp.joinRoom({
+          container: containerRef.current,
+          scenario: {
+            mode: ZegoUIKitPrebuilt.OneONoneCall,
+          },
+          showPreJoinView: true,
+          turnOnMicrophoneWhenJoining: true,
+          turnOnCameraWhenJoining: true,
+          showScreenSharingButton: true,
+          showRoomTimer: true,
+          onLeaveRoom: () => {
+            navigate(-1);
+          },
+        });
+      } catch (err) {
+        console.error('ZegoCloud initialization error:', err);
+      }
+    }, 100);
 
     return () => {
+      clearTimeout(timer);
       if (zpRef.current) {
-        zpRef.current.destroy();
+        try {
+          zpRef.current.destroy();
+        } catch (e) {
+          console.error('Error destroying Zego instance:', e);
+        }
         zpRef.current = null;
       }
     };
